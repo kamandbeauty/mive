@@ -11,6 +11,8 @@ const STR: Record<string, { en: string; fa: string }> = {
   language: { en: 'Language', fa: 'زبان' },
   exit: { en: 'Exit', fa: 'خروج' },
   shop: { en: 'Equipment Shop', fa: 'فروشگاه تجهیزات' },
+  cansUnit: { en: 'cans', fa: 'قوطی' },
+  coinsUnit: { en: 'coins', fa: 'سکه' },
   bags: { en: 'Bags', fa: 'کیسه‌ها' },
   vacuums: { en: 'Vacuums', fa: 'جاروبرقی‌ها' },
   conveyors: { en: 'Conveyors', fa: 'نوار نقاله‌ها' },

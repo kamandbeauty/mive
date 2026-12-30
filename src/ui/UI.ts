@@ -58,7 +58,7 @@ export class UI {
       .crosshair{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.85);margin:0 auto;box-shadow:0 0 4px rgba(0,0,0,.6)}
       .prompt{margin-top:10px;background:rgba(10,18,12,.7);padding:6px 14px;border-radius:8px;font-size:14px}
       .save-ind{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));right:16px;font-size:12px;opacity:.85;background:rgba(10,18,12,.5);padding:4px 10px;border-radius:6px}
-      .panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,10,6,.72);backdrop-filter:blur(8px);pointer-events:auto}
+      .panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(4,9,6,.5);backdrop-filter:blur(4px);pointer-events:auto}
       .card{background:linear-gradient(160deg,#1c2b1f,#121c14);border:1px solid rgba(212,175,55,.35);border-radius:16px;padding:28px;max-width:560px;width:92%;max-height:88vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.6)}
       .card h1{margin:0 0 4px;font-size:30px;letter-spacing:.02em}
       .card h2{margin:0 0 12px;font-size:20px}
@@ -199,16 +199,18 @@ export class UI {
     const table = tables[this.shopTab];
     const cur = table[lvl];
     const next = lvl + 1 < table.length ? table[lvl + 1] : null;
+    /** Equipment rows are labelled from Config, which carries both languages. */
+    const nm = (e: { name: string; nameFa?: string }) => (this.lang === 'fa' && e.nameFa ? e.nameFa : e.name);
     const fmt = (e: object) => {
-      if (this.shopTab === 'bag') { const b = e as { capacity: number }; return `${b.capacity} cans`; }
-      if (this.shopTab === 'crusher') { const c = e as { batch: number; cycleSec: number }; return `${c.batch} / ${c.cycleSec}s (${(c.batch / c.cycleSec).toFixed(1)}/s)`; }
-      const v = e as { rate: number }; return `${v.rate}/s`;
+      if (this.shopTab === 'bag') { const b = e as { capacity: number }; return `${num(b.capacity, this.lang)} ${t('cansUnit', this.lang)}`; }
+      if (this.shopTab === 'crusher') { const c = e as { batch: number; cycleSec: number }; return `${num(c.batch, this.lang)} / ${num(c.cycleSec, this.lang, 1)}s (${num(c.batch / c.cycleSec, this.lang, 1)}/s)`; }
+      const v = e as { rate: number }; return `${num(v.rate, this.lang)}/s`;
     };
     this.shopEl.innerHTML = `<div class="card">
-      <h2>${t('shop', this.lang)} — <i class="coin" style="width:15px;height:15px;vertical-align:-2px"></i> ${econ.s.coins.toLocaleString()}</h2>
+      <h2>${t('shop', this.lang)} — <i class="coin" style="width:15px;height:15px;vertical-align:-2px"></i> ${num(econ.s.coins, this.lang)}</h2>
       <div class="tabs">${tabs.map(([label, key]) => `<button class="tab ${key === this.shopTab ? 'active' : ''}" data-tab="${key}">${label}</button>`).join('')}</div>
-      <div class="shop-row"><div><b>${cur.name}</b> (Lv ${lvl + 1})<div class="info">${fmt(cur)}</div></div></div>
-      ${next ? `<div class="shop-row"><div><b>${next.name}</b> (Lv ${lvl + 2})<div class="info">${fmt(next)}</div></div><button class="buy" id="buy-btn" ${econ.s.coins < next.cost ? 'disabled' : ''}>${t('buy', this.lang)} · ${next.cost.toLocaleString()} coins</button></div>`
+      <div class="shop-row"><div><b>${nm(cur)}</b> (Lv ${lvl + 1})<div class="info">${fmt(cur)}</div></div></div>
+      ${next ? `<div class="shop-row"><div><b>${nm(next)}</b> (Lv ${lvl + 2})<div class="info">${fmt(next)}</div></div><button class="buy" id="buy-btn" ${econ.s.coins < next.cost ? 'disabled' : ''}>${t('buy', this.lang)} · ${num(next.cost, this.lang)} ${t('coinsUnit', this.lang)}</button></div>`
         : `<div class="shop-row"><div><b>${t('maxed', this.lang)}</b></div></div>`}
       <button class="btn" id="shop-close">${t('back', this.lang)}</button>
     </div>`;

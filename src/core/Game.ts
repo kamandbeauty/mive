@@ -73,6 +73,16 @@ export class Game {
   /** QA hooks, wired to window.__omc only in dev builds (see main.ts). */
   qa = {
     teleport: (x: number, z: number) => { this.player.position.set(x, Math.max(1.7, CanInventory.heightAt(x, z) + 1.7), z); },
+    /**
+     * Teleport + re-aim in one step, driving the camera rig immediately. Behind the menu/pause screens
+     * the gameplay half of `frame()` is skipped, so `player.update()` never copies the player pose onto
+     * the camera — plain `teleport` left menu screenshots framing wherever the player last walked.
+     */
+    pose: (x: number, z: number, yaw: number, pitch: number) => {
+      this.player.position.set(x, Math.max(1.7, CanInventory.heightAt(x, z) + 1.7), z);
+      this.player.yaw = yaw; this.player.pitch = pitch;
+      this.player.update(0.016, {} as never, CanInventory.heightAt);
+    },
     setTime: (t: number) => { this.dayNight.timeOfDay = t; },
     setWeather: (w: WeatherKind) => { this.weather.kind = w; },
     openShop: () => this.ui.showShop(this.econ),

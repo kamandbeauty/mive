@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { STUDIO_SIGN } from '../world/Textures';
 import { buildWorld } from '../world/World';
 import { Crusher, Conveyor, VacuumUnit, Hands } from '../equipment/Equipment';
-import { CRUSHER_LEVELS, LOT_W, LOT_D, SHED } from '../core/Config';
+import { BAG_LEVELS, CRUSHER_LEVELS, VACUUM_LEVELS, CONVEYOR_LEVELS, LOT_W, LOT_D, SHED } from '../core/Config';
+import { num, t, STR_KEYS } from '../ui/Localization';
 
 // Minimal canvas mock so the procedural textures can run headlessly.
 beforeAll(() => {
@@ -74,5 +75,27 @@ describe('Studio Javid branding (hard requirement)', () => {
     const built = [new Hands(), new Crusher(), new VacuumUnit(), new Conveyor()];
     expect(built.length).toBe(4);
     expect(built.every((b) => b.group instanceof THREE.Group)).toBe(true);
+  });
+
+  it('every purchasable equipment level carries a Persian name', () => {
+    const tables = [BAG_LEVELS, CRUSHER_LEVELS, VACUUM_LEVELS, CONVEYOR_LEVELS];
+    const rows = tables.flat();
+    expect(rows.length).toBeGreaterThanOrEqual(29);
+    for (const r of rows) {
+      expect(r.nameFa, `missing fa name for ${r.name}`).toMatch(/[\u0621-\u06FA]/);
+      expect(r.nameFa).not.toBe(r.name);
+    }
+  });
+
+  it('the shop renders Persian digits and Persian unit words instead of toLocaleString defaults', () => {
+    // Persian digits with Persian separators only — no ASCII digits leaking into the shop
+    expect(num(1000000, 'fa')).toMatch(/^[\u06F0-\u06F9\u066B\u066C]+$/);
+    expect(num(1000000, 'fa')).not.toMatch(/[0-9,]/);
+    expect(num(1000000, 'en')).toBe('1,000,000');
+    for (const key of STR_KEYS) {
+      const fa = t(key, 'fa');
+      expect(fa, `untranslated key ${key}`).not.toBe(key);
+      expect(fa.length, `empty fa string for ${key}`).toBeGreaterThan(0);
+    }
   });
 });

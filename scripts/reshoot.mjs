@@ -42,9 +42,12 @@ await new Promise((r) => setTimeout(r, 2500));
 await qa(() => { const g = window.__omc; g.qa.setTime(0.33); g.qa.setWeather('clear'); g.qa.teleport(8.6, 10.5); g.player.yaw = 0.36; g.player.pitch = 0.16; });
 await shot('02-day-mountain', 2000);
 
-// shed interior: crusher + Studio Javid sign. The camera is tilted up 10 degrees so the plaque
-// sits in the upper third, clear of the interaction prompt that is pinned to the screen centre.
-await qa(() => { const g = window.__omc; g.qa.teleport(0, -7.4); g.player.yaw = 0; g.player.pitch = 0.18; });
+// Shed, framed through the doorway: crusher + the Studio Javid plaque.
+// Two constraints drive this placement. The "Press E - Equipment Shop" prompt is a DOM pill pinned to
+// the screen centre and appears within 3.2 m of the shop board (2.75, -8.3), so the camera stands 3.6 m
+// clear of it; and the view is kept level, which puts the plaque (6 degrees above eye height at 7.3 m)
+// in the upper third, above the pill rather than behind it.
+await qa(() => { const g = window.__omc; g.qa.teleport(0, -6.0); g.player.yaw = 0; g.player.pitch = 0; });
 await shot('03-shed-crusher-sign', 2000);
 
 // collecting into the bag from the pile edge
@@ -54,6 +57,12 @@ await qa(() => {
   g.qa.collectNow(8); g.qa.holdNearVisuals(900);
 });
 await shot('04-collecting-bag', 500, 'Bag 8/10');
+
+// 05 — equipment shop board. Deliberately captured BEFORE maxEquipment below, so the panel shows a
+// real affordability state (bag Lv 1 -> Lv 2 at 30 coins) instead of four MAX rows.
+await qa(() => { const g = window.__omc; g.qa.grantCoins(130000); g.qa.openShop(); });
+await shot('05-shop', 1500, 'Equipment Shop');
+await qa(() => document.querySelector('#shop-close')?.click());
 
 // maxed workshop (motor + vacuum + conveyor models) from the corridor
 // stand in the flat front corridor and look into the open shed (the pile walls are 11 m tall, so
@@ -94,6 +103,47 @@ await new Promise((r) => setTimeout(r, 800));
 await qa(() => document.querySelector('#m-lang')?.click());
 await page.evaluate(() => document.querySelector('#m-continue')?.click());
 await shot('15-persian-rtl-hud', 2000);
+
+// ---- UI frames -------------------------------------------------------------
+// These four were previously produced only by scripts/screenshot.mjs, which meant they kept showing
+// the pre-1.1.0 renderer. They are re-shot here from the same live scene as the rest of the set.
+
+// back to English, then stage a hero camera for the menu plates
+await page.keyboard.press('Escape');
+await new Promise((r) => setTimeout(r, 800));
+await qa(() => { const b = [...document.querySelectorAll('#pause-panel button')]; b[b.length - 1]?.click(); });
+await new Promise((r) => setTimeout(r, 800));
+/**
+ * Set the UI language by *reading the rendered button text*, not the `lang` attribute: the attribute
+ * said "en" while the menu was still drawing Persian, which silently swapped the 01 and 10 plates on
+ * the first attempt. Toggles up to three times and reports what it ended up with.
+ */
+const wantLang = async (needle) => {
+  for (let i = 0; i < 3; i++) {
+    const got = await qa((n) => (document.querySelector('#m-continue')?.textContent || '').trim(), needle);
+    if (got.includes(needle)) return got;
+    await qa(() => document.querySelector('#m-lang')?.click());
+    await new Promise((r) => setTimeout(r, 1200));
+  }
+  return await qa(() => (document.querySelector('#m-continue')?.textContent || '').trim());
+};
+
+// 01 — main menu over the live 3D scene (golden hour, mountain + shed behind the plate)
+console.log('menu language for 01:', await wantLang('Continue'));
+// `qa.pose` (not teleport): the loop is paused behind the menu, so the camera rig has to be driven explicitly
+await qa(() => { const g = window.__omc; g.qa.setTime(0.73); g.qa.setWeather('partly'); g.qa.pose(9.2, 12.5, 0.42, 0.08); });
+await shot('01-menu', 2000);
+
+// 10 — Persian / RTL main menu (asserted from the rendered label, same reason)
+console.log('menu language for 10:', await wantLang('ادامه'));
+await shot('10-persian-rtl-menu', 1500);
+console.log('menu language back to:', await wantLang('Continue'));
+
+// 11 — statistics screen, fed by the real playthrough counters
+await qa(() => document.querySelector('#m-stats')?.click());
+await shot('11-statistics', 1500);
+await qa(() => document.querySelector('#stats-close')?.click());
+await new Promise((r) => setTimeout(r, 400));
 
 for (const f of ['.kick1.png', '.kick2.png']) { try { unlinkSync(OUT + f); } catch { /* not present */ } }
 console.log(errors.length ? 'RUNTIME ERRORS:\n' + errors.slice(0, 25).join('\n') : 'no page errors captured');

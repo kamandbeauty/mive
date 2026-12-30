@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DAY_LENGTH_SEC } from '../core/Config';
 import { RNG } from '../core/RNG';
+import * as T from './Textures';
 import { Sky } from './Sky';
 
 export type WeatherKind = 'clear' | 'partly' | 'overcast' | 'lightrain' | 'heavyrain' | 'wind' | 'fog' | 'storm';
@@ -62,22 +63,29 @@ export class DayNight {
     this.timeOfDay = (this.timeOfDay + dt / DAY_LENGTH_SEC) % 1;
     const ang = (this.timeOfDay - 0.25) * Math.PI * 2;
     const elev = Math.sin(ang);
-    const day = THREE.MathUtils.clamp(elev * 2.2 + 0.15, 0, 1);
-    const dusk = Math.max(0, 1 - Math.abs(elev) * 3.6);
+    // Twilight keeps a floor of skylight. With `day` collapsing linearly to zero the lot went black
+    // for the twenty minutes either side of sunrise and sunset — the golden-hour plate rendered as a
+    // night silhouette with stars out at 17:38.
+    const day = THREE.MathUtils.clamp(elev * 1.7 + 0.30, 0, 1);
+    const dusk = Math.max(0, 1 - Math.abs(elev) * 3.0);
     this.dayFactor = day;
-    this.night = 1 - day;
+    this.night = THREE.MathUtils.clamp(1 - day * 1.45, 0, 1);
     this.flash = Math.max(0, this.flash - dt * 3.4);
 
     this.sun.position.set(Math.cos(ang) * 110, Math.max(elev, -0.25) * 110, 32);
     if (this.shadowFollow) this.fitShadows(player);
 
     const cloudDim = 1 - cloudiness * 0.82;
-    this.sun.intensity = Math.max(0, elev) * 3.1 * cloudDim + this.flash * 5;
+    // Low sun still carries weight (0.55 floor), but the light dies once the disc is under the
+    // horizon so dusk shadows never come from below the ground.
+    const sunUp = Math.max(0, elev);
+    const above = THREE.MathUtils.clamp(elev * 9 + 0.5, 0, 1);
+    this.sun.intensity = Math.min(2.7, 0.55 + sunUp * 2.3) * above * cloudDim + this.flash * 5;
     // warm low sun → neutral high sun
     this.sun.color.setHSL(0.10 - dusk * 0.02, 0.62 * (dusk * 0.8 + 0.2), 0.60 + day * 0.30);
     if (this.flash > 0) this.sun.color.setRGB(0.85, 0.9, 1.0);
 
-    this.hemi.intensity = (0.10 + day * 0.34 * (1 - cloudiness * 0.45)) + this.flash * 1.1;
+    this.hemi.intensity = (0.14 + day * 0.30 * (1 - cloudiness * 0.45)) + this.flash * 1.1;
     (this.hemi.color as THREE.Color).copy(this.sky.horizonColor).lerp(this.sky.zenithColor, 0.35);
     (this.hemi.groundColor as THREE.Color).setHSL(0.24, 0.30, 0.10 + day * 0.10);
 
@@ -174,7 +182,8 @@ export class Weather {
     }
     const dg = new THREE.BufferGeometry();
     dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
-    this.drops = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xdfefff, size: 0.035, transparent: true, opacity: 0.75, depthWrite: false }));
+    this.drops = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xdfefff, size: 0.028, transparent: true,
+      opacity: 0.55, depthWrite: false, map: T.softDot(0.1, 0.5, 32), sizeAttenuation: true }));
     this.drops.visible = false;
     scene.add(this.drops);
 
@@ -182,7 +191,8 @@ export class Weather {
     const lp = new Float32Array(320 * 3);
     for (let i = 0; i < 320; i++) { lp[i * 3] = this.rng.range(-30, 30); lp[i * 3 + 1] = this.rng.range(0.2, 5); lp[i * 3 + 2] = this.rng.range(-30, 30); }
     leafGeo.setAttribute('position', new THREE.BufferAttribute(lp, 3));
-    this.leaves = new THREE.Points(leafGeo, new THREE.PointsMaterial({ color: 0xb56a2a, size: 0.15 }));
+    this.leaves = new THREE.Points(leafGeo, new THREE.PointsMaterial({ color: 0xb56a2a, size: 0.1, transparent: true,
+      opacity: 0.85, depthWrite: false, map: T.softDot(0.2, 0.45, 32) }));
     this.leaves.visible = false;
     scene.add(this.leaves);
 
@@ -305,7 +315,8 @@ export class DustParticles {
       pos[i * 3] = rng.range(-1.9, 1.9); pos[i * 3 + 1] = rng.range(0.25, 2.7); pos[i * 3 + 2] = rng.range(-13.4, -8.6);
     }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xfff0cf, size: 0.022, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xfff0cf, size: 0.03, transparent: true,
+      opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, map: T.softDot(0.0, 0.4, 32) }));
     scene.add(this.points);
   }
   update(dt: number, daylight: number): void {

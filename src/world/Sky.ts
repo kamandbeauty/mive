@@ -157,8 +157,8 @@ export class Sky {
     u.uCloud.value = cloud;
     u.uExposure.value = exposure;
 
-    const day = THREE.MathUtils.clamp(elev * 2.2 + 0.15, 0, 1);
-    const dusk = Math.max(0, 1 - Math.abs(elev) * 3.6);
+    const day = THREE.MathUtils.clamp(elev * 1.7 + 0.30, 0, 1); // matches DayNight's twilight curve
+    const dusk = Math.max(0, 1 - Math.abs(elev) * 3.0);
     u.uNight.value = 1 - day;
     u.uStarStrength.value = Math.pow(1 - day, 1.5) * 1.0;
 

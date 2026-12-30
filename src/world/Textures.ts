@@ -249,6 +249,23 @@ export function canSkinTexture(): THREE.CanvasTexture {
 }
 
 /** Aggregate mountain surface texture: dense can pattern. */
+/**
+ * Round, soft-edged alpha sprite for every Points system (leaves, rain droplets, dust).
+ * Without a map, THREE.PointsMaterial draws an axis-aligned *square* per point, so a mote a few
+ * centimetres from the eye appeared as a hard coloured tile floating over the sky.
+ */
+export function softDot(inner = 0.0, mid = 0.55, size = 32): THREE.CanvasTexture {
+  const [c, ctx] = canvas(size, size);
+  const g = ctx.createRadialGradient(size / 2, size / 2, size * inner * 0.5, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(mid, 'rgba(255,255,255,0.55)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export function mountainTexture(rx = 1, ry = 1): THREE.CanvasTexture {
   const [c, ctx] = canvas(1024, 1024); const rng = new RNG(99);
   // Dark gaps between cans. A crushed heap is mostly shadow; if the base is light the whole
