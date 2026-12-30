@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+:root {
+  --font-fa: "Vazirmatn", system-ui, sans-serif;
+  --font-en: "Inter", system-ui, sans-serif;
+}
+
+* { font-family: var(--font-fa), var(--font-en); }
+html, body, #root { height: 100%; margin: 0; background: #040812; overflow: hidden; }
+canvas { display: block; }
+
+.font-fa { font-family: var(--font-fa); }
+.font-en { font-family: var(--font-en); }
+
+.glass {
+  background: rgba(8, 14, 32, 0.55);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgba(255,255,255,0.10);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+}
+
+.glass-light {
+  background: rgba(255,255,255,0.06);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.10);
+}
+
+@keyframes floaty {
+  0%,100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes pulseRing {
+  0% { box-shadow: 0 0 0 0 rgba(255, 184, 107, 0.55); }
+  70% { box-shadow: 0 0 0 14px rgba(255, 184, 107, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 184, 107, 0); }
+}
+@keyframes shimmer {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up { animation: fadeUp .7s cubic-bezier(.22,1,.36,1) both; }
+.animate-floaty { animation: floaty 5s ease-in-out infinite; }
+.pulse-ring { animation: pulseRing 2s ease-out infinite; }
+
+.text-gradient-gold {
+  background: linear-gradient(120deg, #ffe9b8 0%, #ffb86b 35%, #fff3d6 60%, #ff9a3d 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 6s linear infinite;
+}
+.text-gradient-moon {
+  background: linear-gradient(120deg, #e8f2ff, #a8c8ff 45%, #ffffff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 99px; }
