@@ -26,8 +26,18 @@ the old renderer — the lighting, material and grading path were rebuilt.
 - **First-person rig rebuilt**: opaque canvas sack with cinched neck, drawstring, shoulder strap and crushed-can
   tops that appear as it fills; sculpted forearms with hi-vis cuffs and gloves; vacuum lance with a grip.
 - Adaptive quality now also governs the post chain (resolution scale, bloom strength per preset, shadow span).
+- **Twilight fix**: the day curve reached zero the moment the sun touched the horizon, so 17:38 rendered as a
+  night silhouette with stars out; dusk now keeps a skylight floor, and the sun has an intensity floor while its
+  disc is above the horizon (gated off below it, so twilight shadows never come from underground).
+- **Weather-driven fog**: new `Weather.haze` feeds fog distance instead of cloud cover (clear air 107–620 m,
+  `fog` weather 12–90 m). Fog previously began at 30 m regardless of weather, which pale-washed every daytime frame.
+- **Round particles**: leaves, rain droplets and dust use a generated soft alpha sprite; `THREE.Points` without one
+  draws squares, so a mote near the lens showed up as a floating coloured tile.
+- **Persian shop**: all 31 equipment rows have `nameFa`, and shop figures/units go through `num()`/`t()` — in `fa`
+  mode the panel used to be Persian chrome around English product names and ASCII digits.
 - New `src/tests/render.test.ts` (8 tests) covering derived maps, sky behaviour, PMREM null-safety and the HDR
-  composite; suite is 6 files / **44 tests**. All 15 `screenshots/` frames re-rendered from the new pipeline.
+  composite, plus localization-integrity tests; suite is 6 files / **46 tests**. All 15 `screenshots/` frames
+  re-rendered from the new pipeline (21–126 s each through software WebGL2, no page errors).
 - Fixes in TEST_REPORT.md §5 items **17–23** (sky far-plane disc, double-lit overexposure, chromatic fringing,
   coloured aliasing on the ground, the translucent bag dome, striped pile flanks, washed-out pile colour).
 

@@ -8,7 +8,7 @@ npm install
 npm run dev      # http://localhost:5173
 npm run build    # production build → dist/
 npm run preview  # preview production build
-npm test         # Vitest unit + full-playthrough simulation
+npm test         # Vitest: 46 tests (inventory, economy, save, scene, render pipeline, branding/l10n)
 ```
 
 ## Controls
@@ -53,14 +53,14 @@ dynamic sun shadows and the ACES post chain, rasterised headlessly through softw
 
 | File | What it shows |
 |---|---|
-| `screenshots/01-menu.png` | Main menu over the live scene |
+| `screenshots/01-menu.png` | Main menu over the live scene (golden-hour sky behind the panel) |
 | `screenshots/02-day-mountain.png` | The 12 m can mountain from the lawn: arc-length-mapped pile, first-person rig, contact shadows |
 | `screenshots/03-shed-crusher-sign.png` | Shed interior: crusher + **Studio Javid / javiiid.ir** plaque under its practical light |
 | `screenshots/04-collecting-bag.png` | Holding E to collect, bag filling |
-| `screenshots/05-shop.png` | Equipment shop board (4 categories, real prices) |
-| `screenshots/06-maxed-workshop.png` | Fully upgraded crusher / vacuum / conveyor inside the (never enlarged) shed |
+| `screenshots/05-shop.png` | Equipment shop board: 4 categories, real affordability state |
+| `screenshots/06-maxed-workshop.png` | Fully upgraded crusher / vacuum / conveyor inside the (never enlarged) 4×5×3 m shed, floor littered with crushed cans |
 | `screenshots/07-night-storm.png` | Night + storm: moonlight IBL, streetlamps, wet-road specular, rain streaks |
-| `screenshots/08-golden-hour.png` | Sunset: warm horizon grade, long shadows |
+| `screenshots/08-golden-hour.png` | Sunset 16:48: low sun on the lit face of the pile, warm horizon grade |
 | `screenshots/09-45-percent-crushed.png` | Mountain visibly depleted at 45% |
 | `screenshots/10-persian-rtl-menu.png` | فارسی RTL menu |
 | `screenshots/11-statistics.png` | Statistics screen (real playthrough numbers) |

@@ -55,7 +55,7 @@ Deterministic model of the real stage chain with greedy upgrades:
 - `npx vite build` → succeeds: `dist/` = 1 HTML + JS bundle **606 KB (160 KB gzip)** + 1 CSS + 6 Vazirmatn font files + `manifest.webmanifest` + `icon.svg` + `sw.js`.
 - No external URLs anywhere in the source: no CDN, no remote fonts, no remote audio, no analytics. Textures and audio are generated at runtime.
 
-## 4. In-browser render verification (`screenshots/`, 15 real frames, 44 tests)
+## 4. In-browser render verification (`screenshots/`, 15 real frames, 46 tests)
 Driven by `scripts/screenshot.mjs` / `scripts/reshoot.mjs` with Puppeteer + a self-contained Chromium using **ANGLE + SwiftShader software WebGL**, i.e. a real WebGL2 pipeline rather than a mock:
 
 ```
@@ -67,19 +67,36 @@ no page errors captured
 
 The session clicked **Continue** and then drove real gameplay: hold-E collection, shop purchase flow, maxing every equipment line, night + storm, 45 % depletion, the RTL/Persian UI, statistics, scripted completion to exactly 1,000,000 (cinematic → stats card → free roam → **Restart Game** visible). `pageerror` and console `error` listeners stayed silent for the whole run, and the live browser inventory matched the conservation invariant.
 
-Every capture is accompanied by a machine-read verification line (live inventory state + the rendered HUD text), e.g.:
+Every capture is accompanied by a machine-read verification line (live inventory state + the rendered
+HUD text read back from the DOM, so a stale frame is provable rather than assumed).
+
+Final 1.1.0 pass (`node scripts/reshoot.mjs`), all 15 frames, every one labelled with its live state:
 
 ```
-✓ screenshots/04-collecting-bag.png  state={"bag":8,"bagCap":10,"crushed":0,"remaining":1000000}
-   hud: Bag 8/10 · Hopper 0/5,000 · Crusher queue 0 · 0.7/s · Time 07:56
-✓ screenshots/09-45-percent-crushed.png state={"coins":450000,"crushed":450000,"remaining":550000,...}
-✓ screenshots/15-persian-rtl-hud.png  state={"coins":1000000,"crushed":1000000,"remaining":0,...}
-   hud: کیسه ۰/۱۰۰ · قیف ۰/۵٬۰۰۰ · صف خردکن ۰ · ۶۲٫۵/s · ساعت ۰۸:۲۴
+✓ 02-day-mountain            108.7 s  {"coins":0,"bagCap":10,"crusherLv":0,"remaining":1000000}
+✓ 03-shed-crusher-sign       107.1 s  {"coins":0,"bagCap":10,"crusherLv":0,"remaining":1000000}
+✓ 04-collecting-bag          107.7 s  {"bag":8,"bagCap":10,"remaining":1000000}  hud: Bag 8/10 · … Time 07:56
+✓ 05-shop                    114.9 s  shop board at bag Lv 1 → next 30 coins (captured before maxing)
+✓ 06-maxed-workshop          126.0 s  {"bagCap":100,"crusherLv":9,"vacuumLv":8,"conveyorLv":6,"bag":8}
+✓ 07-night-storm             105.5 s  storm + night, {"bag":8,"bagCap":100}
+✓ 08-golden-hour              81.9 s  Time 16:48, sun 7° up
+✓ 09-45-percent-crushed       77.5 s  {"coins":450000,"crushed":450000,"remaining":550000}
+✓ 12-completion-cinematic     64.7 s  {"coins":1000000,"crushed":1000000,"remaining":0}
+✓ 13-completion-stats         59.0 s  {"coins":1000000,"crushed":1000000,"remaining":0}
+✓ 14-free-roam-restart-button 35.9 s  Restart Game visible, {"remaining":0}
+✓ 15-persian-rtl-hud          45.3 s  hud: کیسه ۰/۱۰۰ · قیف ۰/۵٬۰۰۰ · صف خردکن ۰ · ۶۲٫۵/s · ساعت ۰۸:۲۹
+✓ 01-menu                     22.1 s  language asserted from rendered text: "Continue"
+✓ 10-persian-rtl-menu         21.5 s  language asserted from rendered text: "ادامه"
+✓ 11-statistics               22.5 s  real playthrough counters
 final inventory state: {"remaining":0,"crushed":1000000,"coins":1000000,"valid":true,"sum":1000000}
 no page errors captured
 ```
 
-`coins == crushed` holds in every captured frame (450,000 coins at 450,000 crushed; 1,000,000 at 1,000,000) — the dev grant hook only tops the balance up to the next upgrade price, so it never desynchronises the two.
+`coins == crushed` holds in every frame (450,000 at 450,000; 1,000,000 at 1,000,000) and the run ended
+with exactly 1,000,000 crushed and 0 remaining — the conservation invariant was satisfied by the live
+browser, not just by the simulation.
+
+Frames take 21–126 s to rasterise in software; the fast ones are the DOM-heavy menu plates (the 3D scene is not re-rendered by the capture path), which is exactly why each line above also prints the HUD text.
 
 **Capture path (this is why the PNGs are trustworthy):** `page.screenshot()`'s default compositor path
 kills the renderer under SwiftShader (`Protocol error (Page.captureScreenshot): Target closed`), so
