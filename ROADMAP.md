@@ -14,7 +14,7 @@
 | 10 Vacuum | 8 levels, suction radius/rate, hose, hopper transfer | ✅ Done |
 | 11 Conveyors | 6 levels, predetermined install, backpressure | ✅ Done |
 | 12 Integration | Throughput = slowest stage, invariant validated in tests | ✅ Done |
-| 13 Graphics | PBR, ACES, shadows, IBL-ish hemisphere, procedural textures | ✅ Done (browser-realistic) |
+| 13 Graphics | PBR + derived normal/roughness maps, procedural-sky IBL (PMREM), shadow-casting sun with player-tracking frustum, hand-written HDR post chain with ACES grade, procedural textures | ✅ Rebuilt in 1.1.0 (browser-realistic, not UE5) |
 | 14 Dynamic env | Day/night (45 min), 8 weather states, wetness, wind sway | ✅ Done |
 | 15 Audio | Procedural Web Audio: clinks, crush, motors, rain/wind/thunder, music | ✅ Done |
 | 16 Interface | HUD, menu, settings, EN/FA RTL, mobile layout | ✅ Done |
@@ -26,7 +26,9 @@
 
 ## Known limitations (honest)
 - True UE5-grade photorealism is not achievable in browser WebGL; visuals target high-quality stylised realism with PBR/ACES/shadows.
-- The steep faces of the aggregate pile still show some texture streaking where the slope is near-vertical (mitigated by instanced surface cans + finer tiling, not eliminated — triplanar mapping is the known fix).
+- The pile's aggregate mesh uses arc-length UVs instead of triplanar mapping; on the few near-vertical cells at the carved shed rim the can texels can still stretch slightly, and triplanar (or a splat-weighted blend of two planar projections) remains the proper fix.
+- The post chain has no MSAA — the HDR target is a plain half-float render target, so geometry edges rely on the render-scale factor for smoothness. Adding a depth+stencil resolve or FXAA is a known next step.
+- Grain, vignette and chromatic aberration are applied uniformly; there is no per-pixel depth or motion buffer, so there is no DOF, no motion blur and no occlusion-aware bloom.
 - All performance numbers in PERFORMANCE.md are design targets: this sandbox has no GPU, so FPS was never measured on hardware.
 - 1M individual rigid bodies are simulated via hybrid aggregate + instanced sampling (documented in ARCHITECTURE.md); authoritative count is exact.
 - Brand labels are procedural text references, not licensed artwork — see ASSET_LICENSES.md before any public distribution.

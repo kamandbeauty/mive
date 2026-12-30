@@ -7,6 +7,7 @@
  */
 import puppeteer from 'puppeteer-core';
 import chromium from '@sparticuz/chromium';
+import { makeShot } from './capture.mjs';
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { brotliDecompressSync } from 'node:zlib';
 import { execSync } from 'node:child_process';
@@ -43,17 +44,7 @@ await page.setViewport({ width: 960, height: 540, deviceScaleFactor: 1 });
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
 
-const shot = async (name, ms = 800) => {
-  if (only && ![...only].some((o) => name.startsWith(o))) { console.log('- skipped ' + name); return; }
-  await new Promise((r) => setTimeout(r, ms));
-  await qa(() => { window.__omc.qa.freeze(); window.__omc.qa.renderOnce(); window.__omc.qa.renderOnce(); });
-  await new Promise((r) => setTimeout(r, 600));
-  const t0 = Date.now();
-  await page.screenshot({ path: `${OUT}${name}.png`, timeout: 600000, catchErrors: true });
-  await qa(() => window.__omc.qa.unfreeze());
-  const hud = await qa(() => window.__omc.qa.hud ? window.__omc.qa.hud() : {});
-  console.log(`✓ screenshots/${name}.png (${Date.now() - t0} ms) state=${JSON.stringify(hud)}`);
-};
+const shot = await makeShot(page, OUT);
 const qa = (fn, ...args) => page.evaluate(fn, ...args);
 
 console.log('loading', BASE);

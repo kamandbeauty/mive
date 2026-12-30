@@ -6,49 +6,104 @@ function metal(color = 0x8a8d90, rough = 0.45): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.75 });
 }
 
-/** First-person hands + bag (left hand) + vacuum nozzle (right hand). */
+const CAN_LABELS = [0xd94f3d, 0x3f7fbf, 0x4fa45a, 0xe0a13c, 0xb8564f];
+
+/**
+ * First-person rig: work sleeves, gloves, the collection sack (left) and the vacuum lance (right).
+ *
+ * Deliberately kept small, low and opaque. An earlier version used a translucent 0.14 m sphere for
+ * the sack half a metre in front of the eye, which filled the lower-left quadrant of the screen and
+ * looked like a white dome sitting on the yard.
+ */
 export class Hands {
   group = new THREE.Group();
-  bagMesh: THREE.Mesh;
+  bagMesh: THREE.Group;
   vacuumMesh: THREE.Group;
+  private sack: THREE.Mesh;
+  private canTops: THREE.Mesh[] = [];
   private bagLevel = 0;
 
   constructor() {
-    const skin = new THREE.MeshStandardMaterial({ color: 0xc89878, roughness: 0.8 });
-    const sleeve = new THREE.MeshStandardMaterial({ color: 0x2a4a6b, roughness: 0.9 });
-    // left hand + bag
-    const handL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.16), skin);
-    handL.position.set(-0.28, -0.24, -0.45); this.group.add(handL);
-    const sleeveL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.2), sleeve);
-    sleeveL.position.set(-0.28, -0.24, -0.3); this.group.add(sleeveL);
-    this.bagMesh = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), new THREE.MeshStandardMaterial({ color: 0xd8e8f0, roughness: 0.35, transparent: true, opacity: 0.55 }));
-    this.bagMesh.position.set(-0.28, -0.16, -0.5); this.group.add(this.bagMesh);
-    // right hand
-    const handR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.16), skin);
-    handR.position.set(0.28, -0.24, -0.45); this.group.add(handR);
-    const sleeveR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.2), sleeve);
-    sleeveR.position.set(0.28, -0.24, -0.3); this.group.add(sleeveR);
-    // vacuum nozzle (hidden until purchased)
+    const glove = new THREE.MeshStandardMaterial({ color: 0x2f4f6d, roughness: 0.95 });
+    const cuff = new THREE.MeshStandardMaterial({ color: 0xd8b23a, roughness: 0.85 }); // hi-vis band
+    const arm = new THREE.MeshStandardMaterial({ color: 0x3a5a78, roughness: 1 });
+    const canvasMat = new THREE.MeshStandardMaterial({ color: 0xb39a6a, roughness: 0.95, metalness: 0 });
+
+    // ---- left forearm + sack ---------------------------------------------
+    const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.22, 4, 10), arm);
+    armL.position.set(-0.34, -0.44, -0.62);
+    armL.rotation.set(-0.5, 0, -0.55);
+    this.group.add(armL);
+    const handL = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.055, 0.12), glove);
+    handL.position.set(-0.3, -0.34, -0.66); handL.rotation.set(-0.4, 0.2, 0.2); this.group.add(handL);
+    const cuffL = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.06, 0.05, 10), cuff);
+    cuffL.position.set(-0.33, -0.39, -0.6); cuffL.rotation.set(-0.5, 0, -0.55); this.group.add(cuffL);
+
+    this.bagMesh = new THREE.Group();
+    this.bagMesh.position.set(-0.34, -0.42, -0.74);
+    this.sack = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), canvasMat);
+    this.sack.scale.set(1, 0.86, 0.9);
+    this.bagMesh.add(this.sack);
+    // cinched neck + drawstring
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 0.06, 12), canvasMat);
+    neck.position.y = 0.095; this.bagMesh.add(neck);
+    const cord = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.007, 6, 14),
+      new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: 0.9 }));
+    cord.rotation.x = Math.PI / 2; cord.position.y = 0.075; this.bagMesh.add(cord);
+    // strap over the shoulder
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.2, 0.03), glove);
+    strap.position.set(0.03, 0.11, 0.02); strap.rotation.z = -0.5; this.bagMesh.add(strap);
+    // crushed-can contents, revealed as the sack fills
+    for (let i = 0; i < 5; i++) {
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.02, 10),
+        new THREE.MeshStandardMaterial({ color: CAN_LABELS[i % CAN_LABELS.length], roughness: 0.5, metalness: 0.35 }));
+      const a = (i / 5) * Math.PI * 2;
+      top.position.set(Math.cos(a) * 0.035, 0.115, Math.sin(a) * 0.035);
+      top.rotation.set(Math.random() * 0.4, a, Math.random() * 0.4);
+      top.visible = false;
+      this.canTops.push(top);
+      this.bagMesh.add(top);
+    }
+    this.group.add(this.bagMesh);
+
+    // ---- right forearm + glove -------------------------------------------
+    const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.22, 4, 10), arm);
+    armR.position.set(0.34, -0.44, -0.62);
+    armR.rotation.set(-0.5, 0, 0.55);
+    this.group.add(armR);
+    const handR = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.055, 0.12), glove);
+    handR.position.set(0.3, -0.34, -0.66); handR.rotation.set(-0.4, -0.2, -0.2); this.group.add(handR);
+    const cuffR = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.06, 0.05, 10), cuff);
+    cuffR.position.set(0.33, -0.39, -0.6); cuffR.rotation.set(-0.5, 0, 0.55); this.group.add(cuffR);
+
+    // vacuum lance (hidden until purchased)
     this.vacuumMesh = new THREE.Group();
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.5, 10), metal(0x333333, 0.4));
-    tube.rotation.x = Math.PI / 2.4; tube.position.set(0, 0, -0.15); this.vacuumMesh.add(tube);
-    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.045, 0.12, 10), metal(0x222222, 0.5));
-    nozzle.rotation.x = Math.PI / 2.4; nozzle.position.set(0, 0.09, -0.38); this.vacuumMesh.add(nozzle);
-    this.vacuumMesh.position.set(0.28, -0.2, -0.5);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.46, 10), metal(0x2f3236, 0.45));
+    tube.rotation.x = Math.PI / 2.4; tube.position.set(0, 0, -0.14); this.vacuumMesh.add(tube);
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.04, 0.1, 10), metal(0x1f2124, 0.5));
+    nozzle.rotation.x = Math.PI / 2.4; nozzle.position.set(0, 0.075, -0.35); this.vacuumMesh.add(nozzle);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.05), metal(0xd8b23a, 0.6));
+    grip.position.set(0, 0.02, -0.08); this.vacuumMesh.add(grip);
+    this.vacuumMesh.position.set(0.3, -0.34, -0.62);
     this.vacuumMesh.visible = false;
     this.group.add(this.vacuumMesh);
   }
   setBagLevel(lvl: number, fillFrac: number): void {
     this.bagLevel = lvl;
-    const s = 0.8 + lvl * 0.22 + fillFrac * 0.25;
-    this.bagMesh.scale.set(s, s * (0.8 + fillFrac * 0.5), s);
-    (this.bagMesh.material as THREE.MeshStandardMaterial).opacity = 0.45 + fillFrac * 0.25;
+    // bigger sack as it is upgraded and fills, plus more cans poking out of the neck
+    const s = 0.85 + lvl * 0.09 + fillFrac * 0.2;
+    this.bagMesh.scale.set(s, s * (0.9 + fillFrac * 0.22), s);
+    const shown = Math.round(fillFrac * this.canTops.length * Math.min(1, 0.3 + lvl * 0.2));
+    this.canTops.forEach((c, i) => { c.visible = i < shown; });
   }
   setVacuumVisible(v: boolean): void { this.vacuumMesh.visible = v; }
   sway(dt: number, speed: number): void {
     const t = performance.now() * 0.001;
-    this.bagMesh.position.y = -0.16 + Math.sin(t * 2.2) * 0.012 * Math.min(1, speed / 4);
-    this.bagMesh.rotation.z = Math.sin(t * 1.7) * 0.08 * Math.min(1, speed / 4);
+    const bob = Math.min(1, speed / 4);
+    this.bagMesh.position.y = -0.42 + Math.sin(t * 2.2) * 0.008 * bob;
+    this.bagMesh.rotation.z = Math.sin(t * 1.7) * 0.05 * bob;
+    this.group.position.y = Math.sin(t * 4.4) * 0.006 * bob;
+    this.group.position.x = Math.sin(t * 2.2) * 0.004 * bob;
   }
 }
 

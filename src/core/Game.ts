@@ -8,6 +8,7 @@ import { SaveSystem, DEFAULT_SETTINGS, type SaveData, type Settings } from '../s
 import { AudioEngine } from '../audio/AudioEngine';
 import { buildWorld, type WorldRefs } from '../world/World';
 import { DayNight, Weather, DustParticles, type WeatherKind } from '../world/Environment';
+import { PostFX } from '../world/PostFX';
 import { PlayerController } from '../player/PlayerController';
 import { Input } from '../input/Input';
 import { Hands, Crusher, VacuumUnit, Conveyor } from '../equipment/Equipment';
@@ -27,6 +28,7 @@ export class Game {
   private dayNight: DayNight;
   private weather: Weather;
   private dust: DustParticles;
+  private postfx: PostFX;
   private player: PlayerController;
   private input: Input;
   private hands: Hands;
@@ -65,6 +67,7 @@ export class Game {
   private cinematic = 0; // 0 off, >0 progress
   private touchMove = { x: 0, y: 0 };
   private touchButtons = new Set<string>();
+  private baseRough = new Map<THREE.MeshStandardMaterial, number>();
   private isTouch = 'ontouchstart' in window;
 
   /** QA hooks, wired to window.__omc only in dev builds (see main.ts). */
@@ -130,10 +133,10 @@ export class Game {
       return { got, bag: this.bag.length };
     },
     /** Keep the in-hand can visuals alive long enough to photograph them. */
-    holdNearVisuals: (sec: number) => this.visuals.holdNear(sec),
+    holdNearVisuals: (sec: number, cap = 12) => this.visuals.holdNear(sec, cap),
     freeze: () => { this.renderer.setAnimationLoop(null); },
     /** Force-draw the current state immediately (used by the headless capture scripts). */
-    renderOnce: () => { this.dayNight.update(0, this.weather.cloudiness, this.world.streetLights); this.player.recover(); this.renderer.render(this.scene, this.camera); },
+    renderOnce: () => { this.dayNight.update(0, this.weather.cloudiness, this.practicals(), this.player.position, this.world.nightWindows, this.camera, this.weather.haze); this.player.recover(); this.renderer.setRenderTarget(this.postfx.target()); this.renderer.clear(); this.renderer.render(this.scene, this.camera); this.postfx.render(this.renderer, this.scene, this.camera, { bloom: this.bloomStrength, exposure: 1.05, night: this.dayNight.night, wet: this.weather.wetness, time: performance.now() * 0.001 }); },
     unfreeze: () => { this.clock.getDelta(); this.renderer.setAnimationLoop(() => this.frame()); },
     /** Dev-only: which visible meshes project to a given screen pixel? (artefact triage) */
     pickScreen: (px: number, py: number, w: number, h: number, tol = 60) => {
@@ -188,8 +191,8 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: import.meta.env.DEV });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    // All tone mapping + colour grading happens in PostFX, so the renderer must stay linear.
+    this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     container.appendChild(this.renderer.domElement);
@@ -199,11 +202,17 @@ export class Game {
     this.econ = new Economy(freshEconomy());
     this.world = buildWorld(1);
     this.scene.add(this.world.group);
-    this.dayNight = new DayNight(this.scene);
+    this.scene.background = new THREE.Color(0x9dc2e0);
+    this.scene.environmentIntensity = 0.45; // the sky env is for reflections, not extra floodlight
+    this.dayNight = new DayNight(this.scene, this.renderer);
+    this.postfx = new PostFX({ width: window.innerWidth, height: window.innerHeight, bloom: true, scale: 1 });
     this.weather = new Weather(this.scene);
     this.weather.onThunder = () => this.audio.thunder();
     this.dust = new DustParticles(this.scene);
     this.visuals = new CanVisuals(this.inv, this.rng);
+    // cans that are already in the bag ride along with the view instead of piling up around the
+    // player's head, where they rendered as a translucent white dome (see CanVisuals.holdNear)
+    this.visuals.setHoldOrigin(this.camera);
     this.scene.add(this.visuals.group);
 
     this.player = new PlayerController(this.camera);
@@ -217,6 +226,7 @@ export class Game {
     this.hands = new Hands();
     this.camera.add(this.hands.group);
     this.scene.add(this.camera);
+
     this.crusher = new Crusher();
     this.crusher.group.position.copy(this.world.shedCrusherAnchor.position);
     this.world.group.add(this.crusher.group);
@@ -238,6 +248,7 @@ export class Game {
       onPauseToggle: () => this.togglePause(),
       onStats: () => this.statsRecord(),
     }, this.settings);
+    for (const m of this.world.wetMaterials) this.baseRough.set(m, m.roughness);
     this.applySettings(this.settings);
     this.syncEquipmentVisuals();
     this.visuals.sync(this.inv.remaining(), this.inv.crushed());
@@ -246,6 +257,7 @@ export class Game {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.updatePostResolution();
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) void this.persist(); });
     window.addEventListener('beforeunload', () => { void this.persist(); });
@@ -303,6 +315,7 @@ export class Game {
       this.ui.showRestart(this.completed);
       if (this.saveSys.recoveredFromBackup) this.ui.showSave('failed');
     }
+    for (const m of this.world.wetMaterials) this.baseRough.set(m, m.roughness);
     this.applySettings(this.settings);
     this.syncEquipmentVisuals();
     this.visuals.sync(this.inv.remaining(), this.inv.crushed());
@@ -348,6 +361,14 @@ export class Game {
     this.conveyor.applyLevel(this.econ.s.equipment.conveyor);
     this.hands.setVacuumVisible(this.econ.s.equipment.vacuum >= 1);
     this.hands.setBagLevel(this.econ.s.equipment.bag, this.bag.length / this.econ.bagCapacity());
+  }
+
+  private updatePostResolution(): void {
+    const pr = Math.min(window.devicePixelRatio, this.settings.quality === 'low' ? 1 : 2);
+    const qf = this.settings.quality === 'low' ? 0.72 : this.settings.quality === 'medium' ? 0.86 : 1;
+    this.renderer.setPixelRatio(pr);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.postfx.resize(Math.floor(window.innerWidth * pr), Math.floor(window.innerHeight * pr), this.settings.renderScale * qf);
   }
 
   private applySettings(s: Settings): void {
@@ -477,10 +498,12 @@ export class Game {
       this.updateGameplay(dt);
     }
     // environment always animates (menu backdrop)
-    this.dayNight.update(dt, this.weather.cloudiness, this.world.streetLights);
+    this.dayNight.update(dt, this.weather.cloudiness, this.practicals(), this.player.position, this.world.nightWindows, this.camera, this.weather.haze);
+    this.dayNight.updateEnvironment(this.renderer, this.settings.quality === 'low' ? dt * 2 : dt);
     this.weather.update(dt, this.player.position, this.world.trees);
-    this.dust.update(dt);
-    this.visuals.setWetness(this.weather.wetness);
+    this.dust.update(dt, this.dayNight.dayFactor);
+    this.applyWetness(dt);
+
     this.audio.setRain(this.weather.raining, this.weather.kind === 'heavyrain' || this.weather.kind === 'storm');
     this.audio.setWind(this.weather.windStrength > 0.5);
     this.crusher.updateOutput(dt);
@@ -498,7 +521,38 @@ export class Game {
     }
     // HUD
     if (this.started && !this.paused) this.updateHUD();
+    // scene → HDR target → bloom + grade → screen
+    this.renderer.setRenderTarget(this.postfx.target());
+    this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
+    this.postfx.render(this.renderer, this.scene, this.camera, {
+      bloom: this.bloomStrength,
+      exposure: 0.95 + this.dayNight.night * 0.06,
+      night: this.dayNight.night,
+      wet: this.weather.wetness,
+      time: this.playtime + performance.now() * 0.001,
+      contrast: 1.035 + this.weather.wetness * 0.02,
+      saturation: this.settings.quality === 'cinematic' ? 1.14 : 1.07,
+      vignette: 0.24,
+      grain: this.settings.quality === 'low' ? 0 : 0.010 + this.dayNight.night * 0.006,
+    });
+  }
+
+  private bloomStrength = 0.55;
+  private practicals(): THREE.PointLight[] {
+    return [...this.world.streetLights, ...this.world.porchLights];
+  }
+  /** Rain darkens + sharpens outdoor surfaces (wet asphalt reflects the sky). */
+  private applyWetness(dt: number): void {
+    const w = this.weather.wetness;
+    for (const [m, base] of this.baseRough) {
+      m.roughness += (base * (1 - 0.68 * w) - m.roughness) * Math.min(1, dt * 1.2);
+      m.envMapIntensity = 0.7 + w * 1.1;
+    }
+    this.visuals.setWetness(w);
+    const spot = (this.world.group.children.find((c) => c.userData && (c.userData as { signSpot?: unknown }).signSpot) as THREE.Object3D | undefined)?.userData as { signSpot?: THREE.SpotLight } | undefined;
+    if (spot?.signSpot) spot.signSpot.intensity = this.dayNight.night * 2.6;
+    this.world.workshopLight.intensity = 6 + this.dayNight.night * 16;
   }
 
   private mergedInput() {
@@ -560,6 +614,7 @@ export class Game {
     if (this.visuals.nearActive) {
       const hand = new THREE.Vector3();
       this.hands.bagMesh.getWorldPosition(hand);
+      this.camera.updateMatrixWorld(); // the held cluster is positioned in camera space
       this.visuals.updateNear(dt, hand, 8);
     }
 

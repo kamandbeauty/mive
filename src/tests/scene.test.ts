@@ -6,6 +6,8 @@ import { CanVisuals } from '../cans/CanVisuals';
 import { CanInventory } from '../cans/CanInventory';
 import { Hands, Crusher, VacuumUnit, Conveyor } from '../equipment/Equipment';
 import { DayNight, Weather, DustParticles } from '../world/Environment';
+import { PostFX } from '../world/PostFX';
+import { Sky } from '../world/Sky';
 import { UI } from '../ui/UI';
 import { num, formatClock } from '../ui/Localization';
 import { DEFAULT_SETTINGS } from '../save/SaveSystem';
@@ -34,6 +36,13 @@ beforeAll(() => {
   (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = function (type: string) {
     return type === '2d' ? makeCtx() : null;
   };
+});
+
+let renderer: THREE.WebGLRenderer;
+beforeAll(() => {
+  // WebGL is not available under jsdom; the scene modules only need a renderer for PMREM,
+  // so stub the surface they touch and keep the shader construction path under test.
+  renderer = { capabilities: { getMaxAnisotropy: () => 8 }, getRenderTarget: () => null } as unknown as THREE.WebGLRenderer;
 });
 
 describe('Scene construction (headless, real modules)', () => {
@@ -120,12 +129,20 @@ describe('Scene construction (headless, real modules)', () => {
 
   it('environment runs day/night + weather without errors', () => {
     const scene = new THREE.Scene();
-    const dn = new DayNight(scene);
+    scene.background = new THREE.Color(0x88aacc);
+    const dn = new DayNight(scene, renderer);
     const wx = new Weather(scene);
     const dust = new DustParticles(scene);
     const w = buildWorld(0.5);
-    for (let i = 0; i < 400; i++) { dn.update(1, wx.cloudiness, w.streetLights); wx.update(1, new THREE.Vector3(0, 1.7, 0), w.trees); dust.update(1); }
+    for (let i = 0; i < 400; i++) {
+      dn.update(1, wx.cloudiness, w.streetLights, new THREE.Vector3(0, 1.7, 0), w.nightWindows);
+      wx.update(1, new THREE.Vector3(0, 1.7, 0), w.trees);
+      dust.update(1, dn.dayFactor);
+    }
     expect(dn.timeOfDay).toBeGreaterThan(0.35);
+    // shadow frustum is re-fit around the player, and night dims the sun
+    expect(dn.sun.shadow.camera.far).toBeGreaterThan(100);
+    expect(dn.night).toBeGreaterThanOrEqual(0);
     expect([...['clear','partly','overcast','lightrain','heavyrain','wind','fog','storm']]).toContain(wx.kind);
     expect(wx.wetness).toBeGreaterThanOrEqual(0);
     const sky = scene.background as THREE.Color;

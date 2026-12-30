@@ -1,192 +1,322 @@
 import * as THREE from 'three';
 import { DAY_LENGTH_SEC } from '../core/Config';
 import { RNG } from '../core/RNG';
+import { Sky } from './Sky';
 
 export type WeatherKind = 'clear' | 'partly' | 'overcast' | 'lightrain' | 'heavyrain' | 'wind' | 'fog' | 'storm';
 
+/**
+ * Sun/moon/street lighting rig driven by the procedural sky dome, plus a prefiltered
+ * environment map (IBL) so aluminium, glass and wet asphalt get real reflections.
+ */
 export class DayNight {
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
   moon: THREE.DirectionalLight;
-  stars: THREE.Points;
-  timeOfDay = 0.35; // 0..1 (0=midnight, 0.5=noon)
-  private skyColor = new THREE.Color();
+  bounce: THREE.DirectionalLight;   // sky bounce from the ground side
+  sky: Sky;
+  envTexture: THREE.Texture | null = null;
+  timeOfDay = 0.35;
+  night = 0;
+  dayFactor = 1;
+  flash = 0;                        // lightning over-drive
+  private envTimer = 0;
+  shadowFollow = true;
+  shadowSpan = 26;
 
-  constructor(private scene: THREE.Scene) {
-    this.sun = new THREE.DirectionalLight(0xfff2d8, 3);
+  constructor(private scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+    this.sky = new Sky(renderer);
+    scene.add(this.sky.mesh);
+    scene.fog = new THREE.Fog(0xbcd6ea, 110, 620);
+
+    this.sun = new THREE.DirectionalLight(0xfff1d4, 2.7);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.camera.left = -40; this.sun.shadow.camera.right = 40;
-    this.sun.shadow.camera.top = 40; this.sun.shadow.camera.bottom = -40;
-    this.sun.shadow.camera.far = 200;
     this.sun.shadow.bias = -0.0004;
-    scene.add(this.sun); scene.add(this.sun.target);
-    this.hemi = new THREE.HemisphereLight(0xbfd8ff, 0x4a5a3a, 0.7);
+    this.sun.shadow.normalBias = 0.045;
+    this.scene.add(this.sun); this.scene.add(this.sun.target);
+
+    this.hemi = new THREE.HemisphereLight(0xbfd8ff, 0x44502e, 0.42);
     scene.add(this.hemi);
-    this.moon = new THREE.DirectionalLight(0x8aa8d8, 0);
+
+    this.moon = new THREE.DirectionalLight(0x9db6e8, 0);
     scene.add(this.moon);
-    // stars
-    const starGeo = new THREE.BufferGeometry();
-    const starPos = new Float32Array(600 * 3);
-    const rng = new RNG(77);
-    for (let i = 0; i < 600; i++) {
-      const a = rng.next() * Math.PI * 2, e = rng.next() * Math.PI * 0.45 + 0.1, r = 300;
-      starPos[i * 3] = Math.cos(a) * Math.cos(e) * r;
-      starPos[i * 3 + 1] = Math.sin(e) * r;
-      starPos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r;
-    }
-    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    this.stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.2, sizeAttenuation: false, transparent: true, opacity: 0 }));
-    scene.add(this.stars);
-    scene.background = new THREE.Color(0x87b5d8);
-    scene.fog = new THREE.Fog(0x87b5d8, 60, 220);
+
+    this.bounce = new THREE.DirectionalLight(0xcfe0ff, 0.16);
+    scene.add(this.bounce);
   }
 
-  update(dt: number, cloudiness: number, streetLights: THREE.PointLight[]): void {
-    this.timeOfDay = (this.timeOfDay + dt / DAY_LENGTH_SEC) % 1;
-    const t = this.timeOfDay;
-    const sunAngle = (t - 0.25) * Math.PI * 2; // sunrise ~0.25, sunset ~0.75
-    const elev = Math.sin(sunAngle);
-    const azim = Math.cos(sunAngle);
-    const dayFactor = THREE.MathUtils.clamp(elev * 2 + 0.25, 0, 1);
-    const duskFactor = Math.max(0, 1 - Math.abs(elev) * 4);
-    this.sun.position.set(azim * 80, Math.max(elev, -0.2) * 80, 30);
-    this.sun.intensity = Math.max(0, elev) * 3.2 * (1 - cloudiness * 0.75);
-    this.sun.color.setHSL(0.1 + duskFactor * 0.02, 0.5 * duskFactor + 0.15, 0.65 + duskFactor * 0.1);
-    // sky
-    const daySky = new THREE.Color(0x87b5d8);
-    const duskSky = new THREE.Color(0xe8905a);
-    const nightSky = new THREE.Color(0x0a1428);
-    const cloudySky = new THREE.Color(0x8a9298);
-    this.skyColor.copy(nightSky).lerp(daySky, dayFactor).lerp(duskSky, duskFactor * 0.6);
-    this.skyColor.lerp(cloudySky, cloudiness * 0.7);
-    (this.scene.background as THREE.Color).copy(this.skyColor);
-    (this.scene.fog as THREE.Fog).color.copy(this.skyColor);
-    this.hemi.intensity = 0.15 + dayFactor * 0.6 * (1 - cloudiness * 0.4);
-    this.moon.intensity = (1 - dayFactor) * 0.35;
-    this.moon.position.set(-azim * 60, 50, -20);
-    (this.stars.material as THREE.PointsMaterial).opacity = (1 - dayFactor) * 0.9;
-    for (const l of streetLights) l.intensity = (1 - dayFactor) * 14;
+  /** Re-fit the shadow frustum around the player: far crisper contact shadows. */
+  private fitShadows(player: THREE.Vector3): void {
+    const s = this.shadowSpan;
+    const cam = this.sun.shadow.camera as THREE.OrthographicCamera;
+    if (cam.left !== -s) { cam.left = -s; cam.right = s; cam.top = s; cam.bottom = -s; cam.near = 1; cam.far = 220; cam.updateProjectionMatrix(); }
+    this.sun.target.position.set(player.x, 0, player.z);
+    this.sun.target.updateMatrixWorld();
+    // light sits on a fixed direction but positioned relative to the player so the frustum stays centred
+    const d = this.sun.position.clone().normalize().multiplyScalar(110);
+    this.sun.position.copy(player).add(d);
   }
-  setShadowQuality(q: number): void {
-    const size = q === 0 ? 512 : q === 1 ? 1024 : q === 2 ? 2048 : 4096;
-    if (this.sun.shadow.mapSize.x !== size) {
-      this.sun.shadow.mapSize.set(size, size);
-      if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+
+  update(dt: number, cloudiness: number, streetLights: THREE.PointLight[], player: THREE.Vector3, windowMats: THREE.Material[], camera?: THREE.Camera, haze?: number): void {
+    this.timeOfDay = (this.timeOfDay + dt / DAY_LENGTH_SEC) % 1;
+    const ang = (this.timeOfDay - 0.25) * Math.PI * 2;
+    const elev = Math.sin(ang);
+    const day = THREE.MathUtils.clamp(elev * 2.2 + 0.15, 0, 1);
+    const dusk = Math.max(0, 1 - Math.abs(elev) * 3.6);
+    this.dayFactor = day;
+    this.night = 1 - day;
+    this.flash = Math.max(0, this.flash - dt * 3.4);
+
+    this.sun.position.set(Math.cos(ang) * 110, Math.max(elev, -0.25) * 110, 32);
+    if (this.shadowFollow) this.fitShadows(player);
+
+    const cloudDim = 1 - cloudiness * 0.82;
+    this.sun.intensity = Math.max(0, elev) * 3.1 * cloudDim + this.flash * 5;
+    // warm low sun → neutral high sun
+    this.sun.color.setHSL(0.10 - dusk * 0.02, 0.62 * (dusk * 0.8 + 0.2), 0.60 + day * 0.30);
+    if (this.flash > 0) this.sun.color.setRGB(0.85, 0.9, 1.0);
+
+    this.hemi.intensity = (0.10 + day * 0.34 * (1 - cloudiness * 0.45)) + this.flash * 1.1;
+    (this.hemi.color as THREE.Color).copy(this.sky.horizonColor).lerp(this.sky.zenithColor, 0.35);
+    (this.hemi.groundColor as THREE.Color).setHSL(0.24, 0.30, 0.10 + day * 0.10);
+
+    this.moon.intensity = this.night * 0.22 * (1 - cloudiness * 0.7);
+    this.moon.position.set(-Math.cos(ang) * 90, 70, -30);
+
+    this.bounce.intensity = 0.05 + day * 0.14 * (1 - cloudiness * 0.5);
+    this.bounce.position.set(player.x - 40, 18, player.z + 40);
+    (this.bounce.color as THREE.Color).copy(this.sky.horizonColor);
+
+    // sky dome + fog match
+    this.sky.update(dt, this.timeOfDay, cloudiness, 1.0);
+    if (camera) this.sky.follow(camera);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(this.sky.horizonColor).lerp(this.sky.zenithColor, 0.12);
+    if (this.flash > 0) fog.color.lerp(new THREE.Color(0xdfe8ff), Math.min(1, this.flash));
+    (this.scene.background as THREE.Color | null)?.copy?.(fog.color);
+    // Fog is an aerial-perspective cue, not a default filter: keep the mountain (25-40 m) crisp
+    // and only let density collapse the view for rain/fog weather.
+    const h = Math.min(1, Math.max(haze ?? cloudiness * 0.2, cloudiness * 0.14));
+    fog.near = 110 - h * 98;    // 107 m clear  →  12 m in fog
+    fog.far = 620 - h * 530;    // 620 m clear  →  90 m in fog
+
+    for (const l of streetLights) l.intensity = this.night * 22 * (0.85 + 0.15 * Math.sin(this.timeOfDay * 90));
+    // windows glow after dusk
+    if (windowMats.length) {
+      const glow = Math.pow(this.night, 1.4) * 1.35;
+      for (const m of windowMats) (m as THREE.MeshStandardMaterial).emissiveIntensity = glow;
     }
-    this.sun.castShadow = q > 0;
+  }
+
+  /** Prefiltered IBL, refreshed a few times per minute at most. */
+  updateEnvironment(renderer: THREE.WebGLRenderer, dt: number): void {
+    this.envTimer -= dt;
+    if (this.envTimer > 0) return;
+    this.envTimer = 2.5;
+    const t = this.sky.environment(renderer);
+    if (t) { this.envTexture = t; this.scene.environment = t; }
+  }
+
+  setShadowQuality(q: number): void {
+    const size = q === 0 ? 0 : q === 1 ? 1024 : q === 2 ? 2048 : 4096;
+    this.sun.castShadow = size > 0;
+    if (size > 0 && this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); (this.sun.shadow as unknown as { map: null }).map = null; }
+    }
   }
 }
 
 export class Weather {
   kind: WeatherKind = 'clear';
-  wetness = 0; // 0 dry .. 1 soaked
+  wetness = 0;
   windStrength = 0;
-  private rain: THREE.Points;
-  private rainVel: Float32Array;
+  private streaks: THREE.LineSegments;
+  private streakData: Float32Array;
+  private streakVel: Float32Array;
+  private drops: THREE.Points;
+  private dropVel: Float32Array;
   private leaves: THREE.Points;
   private mist: THREE.Mesh;
   private rng = new RNG(1234);
-  private transitionT = 0;
-  private nextChange = 60;
+  private t = 0;
+  private nextChange = 70;
+  private nextBolt = 0;
   onThunder: (() => void) | null = null;
+  onFlash: (() => void) | null = null;
 
   constructor(scene: THREE.Scene) {
-    const rainGeo = new THREE.BufferGeometry();
-    const N = 4000;
-    const pos = new Float32Array(N * 3);
-    this.rainVel = new Float32Array(N);
+    // rain = line streaks (reads as motion blur, unlike point sprites)
+    const N = 2600;
+    this.streakData = new Float32Array(N * 6);
+    this.streakVel = new Float32Array(N);
     for (let i = 0; i < N; i++) {
-      pos[i * 3] = this.rng.range(-40, 40); pos[i * 3 + 1] = this.rng.range(0, 25); pos[i * 3 + 2] = this.rng.range(-40, 40);
-      this.rainVel[i] = this.rng.range(12, 20);
+      const x = this.rng.range(-40, 40), y = this.rng.range(0, 26), z = this.rng.range(-40, 40);
+      const len = this.rng.range(0.35, 0.9);
+      this.streakData.set([x, y, z, x, y - len, z], i * 6);
+      this.streakVel[i] = this.rng.range(16, 26);
     }
-    rainGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0xaac8e8, size: 0.06, transparent: true, opacity: 0.7 }));
-    this.rain.visible = false;
-    scene.add(this.rain);
-    // wind-blown leaves
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(this.streakData, 3));
+    this.streaks = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xc8dcee, transparent: true, opacity: 0.5, depthWrite: false }));
+    this.streaks.frustumCulled = false;
+    this.streaks.visible = false;
+    scene.add(this.streaks);
+
+    // near-camera droplets for parallax
+    const D = 500;
+    const dp = new Float32Array(D * 3);
+    this.dropVel = new Float32Array(D);
+    for (let i = 0; i < D; i++) {
+      dp[i * 3] = this.rng.range(-6, 6); dp[i * 3 + 1] = this.rng.range(0.5, 7); dp[i * 3 + 2] = this.rng.range(-7, -1.2);
+      this.dropVel[i] = this.rng.range(9, 15);
+    }
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+    this.drops = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xdfefff, size: 0.035, transparent: true, opacity: 0.75, depthWrite: false }));
+    this.drops.visible = false;
+    scene.add(this.drops);
+
     const leafGeo = new THREE.BufferGeometry();
-    const lp = new Float32Array(300 * 3);
-    for (let i = 0; i < 300; i++) { lp[i * 3] = this.rng.range(-30, 30); lp[i * 3 + 1] = this.rng.range(0.2, 4); lp[i * 3 + 2] = this.rng.range(-30, 30); }
+    const lp = new Float32Array(320 * 3);
+    for (let i = 0; i < 320; i++) { lp[i * 3] = this.rng.range(-30, 30); lp[i * 3 + 1] = this.rng.range(0.2, 5); lp[i * 3 + 2] = this.rng.range(-30, 30); }
     leafGeo.setAttribute('position', new THREE.BufferAttribute(lp, 3));
-    this.leaves = new THREE.Points(leafGeo, new THREE.PointsMaterial({ color: 0xb56a2a, size: 0.12 }));
+    this.leaves = new THREE.Points(leafGeo, new THREE.PointsMaterial({ color: 0xb56a2a, size: 0.15 }));
     this.leaves.visible = false;
     scene.add(this.leaves);
-    // fog mist plane
-    this.mist = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshBasicMaterial({ color: 0xcfd8dc, transparent: true, opacity: 0, depthWrite: false }));
-    this.mist.rotation.x = -Math.PI / 2; this.mist.position.y = 1.2;
+
+    this.mist = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshBasicMaterial({ color: 0xcfd8dc, transparent: true, opacity: 0, depthWrite: false }));
+    this.mist.rotation.x = -Math.PI / 2; this.mist.position.y = 1.4;
     scene.add(this.mist);
   }
 
   get cloudiness(): number {
     switch (this.kind) {
-      case 'clear': return 0.05; case 'partly': return 0.35; case 'overcast': return 0.75;
-      case 'lightrain': return 0.85; case 'heavyrain': return 1; case 'wind': return 0.4;
-      case 'fog': return 0.6; case 'storm': return 1;
+      case 'clear': return 0.04; case 'partly': return 0.32; case 'overcast': return 0.78;
+      case 'lightrain': return 0.86; case 'heavyrain': return 1; case 'wind': return 0.36;
+      case 'fog': return 0.62; case 'storm': return 1;
     }
   }
   get raining(): boolean { return this.kind === 'lightrain' || this.kind === 'heavyrain' || this.kind === 'storm'; }
 
+  /**
+   * Airborne density 0..1 — how much the atmosphere eats contrast at distance.
+   * Deliberately separate from `cloudiness`: an overcast noon is grey but you can still see the
+   * next street, and the earlier code used cloud cover for fog too, so the whole lot sat inside a
+   * milky veil from 30 m out and the mountain read as pale plaster.
+   */
+  get haze(): number {
+    switch (this.kind) {
+      case 'clear': return 0.03; case 'partly': return 0.06; case 'wind': return 0.05;
+      case 'overcast': return 0.16; case 'lightrain': return 0.3; case 'heavyrain': return 0.46;
+      case 'storm': return 0.4; case 'fog': return 0.86;
+    }
+  }
+
   update(dt: number, playerPos: THREE.Vector3, trees: THREE.Group[]): void {
-    this.transitionT += dt; this.nextChange -= dt;
+    this.t += dt; this.nextChange -= dt;
     if (this.nextChange <= 0) {
       this.nextChange = this.rng.range(90, 240);
       const pool: WeatherKind[] = ['clear', 'clear', 'partly', 'partly', 'overcast', 'lightrain', 'wind', 'fog', 'heavyrain', 'storm'];
       this.kind = pool[Math.floor(this.rng.next() * pool.length)];
-      if (this.kind === 'storm') this.onThunder?.();
     }
-    const targetWet = this.raining ? (this.kind === 'heavyrain' || this.kind === 'storm' ? 1 : 0.6) : 0;
-    this.wetness += (targetWet - this.wetness) * Math.min(1, dt * 0.05);
-    this.windStrength = this.kind === 'wind' || this.kind === 'storm' ? 1 : this.kind === 'heavyrain' ? 0.5 : 0.1;
-    // rain follows player
-    this.rain.visible = this.raining;
-    if (this.rain.visible) {
-      const pos = this.rain.geometry.attributes.position as THREE.BufferAttribute;
-      const count = this.kind === 'lightrain' ? 1200 : 4000;
-      this.rain.geometry.setDrawRange(0, count);
-      for (let i = 0; i < count; i++) {
-        let y = pos.getY(i) - this.rainVel[i] * dt;
-        if (y < 0) { y = 25; pos.setX(i, playerPos.x + this.rng.range(-40, 40)); pos.setZ(i, playerPos.z + this.rng.range(-40, 40)); }
-        pos.setY(i, y);
-        pos.setX(i, pos.getX(i) + this.windStrength * dt * 3);
+    const targetWet = this.raining ? (this.kind === 'heavyrain' || this.kind === 'storm' ? 1 : 0.62) : 0;
+    this.wetness += (targetWet - this.wetness) * Math.min(1, dt * 0.06);
+    this.windStrength = this.kind === 'wind' || this.kind === 'storm' ? 1 : this.kind === 'heavyrain' ? 0.55 : this.kind === 'lightrain' ? 0.25 : 0.1;
+
+    // lightning
+    if (this.kind === 'storm') {
+      this.nextBolt -= dt;
+      if (this.nextBolt <= 0) {
+        this.nextBolt = this.rng.range(6, 22);
+        this.onFlash?.();
+        setTimeout(() => this.onThunder?.(), this.rng.int(400, 2400));
       }
-      pos.needsUpdate = true;
     }
+
+    const raining = this.raining;
+    this.streaks.visible = raining;
+    this.drops.visible = raining;
+    const slant = this.windStrength * 0.55;
+    if (raining) {
+      const count = this.kind === 'lightrain' ? 900 : this.streakVel.length;
+      this.streaks.geometry.setDrawRange(0, count);
+      const arr = this.streaks.geometry.attributes.position as THREE.BufferAttribute;
+      const a = arr.array as Float32Array;
+      for (let i = 0; i < count; i++) {
+        const o = i * 6;
+        let y1 = a[o + 1] - this.streakVel[i] * dt;
+        let y2 = a[o + 4] - this.streakVel[i] * dt;
+        if (y2 < 0) {
+          const x = playerPos.x + this.rng.range(-42, 42), z = playerPos.z + this.rng.range(-42, 42);
+          const len = this.rng.range(0.4, 1.0);
+          y1 = 26; y2 = 26 - len;
+          a[o] = x; a[o + 2] = z; a[o + 3] = x - slant * len; a[o + 5] = z;
+        } else {
+          a[o] += slant * dt * 6; a[o + 3] += slant * dt * 6;
+        }
+        a[o + 1] = y1; a[o + 4] = y2;
+      }
+      arr.needsUpdate = true;
+      (this.streaks.material as THREE.LineBasicMaterial).opacity = this.kind === 'lightrain' ? 0.34 : 0.52;
+
+      const darr = this.drops.geometry.attributes.position as THREE.BufferAttribute;
+      const da = darr.array as Float32Array;
+      for (let i = 0; i < this.dropVel.length; i++) {
+        let y = da[i * 3 + 1] - this.dropVel[i] * dt;
+        if (y < 0.1) y = 7;
+        da[i * 3 + 1] = y;
+        da[i * 3] += slant * dt * 5;
+        if (da[i * 3] > 6) da[i * 3] = -6;
+      }
+      darr.needsUpdate = true;
+      this.drops.position.set(playerPos.x, 0, playerPos.z);
+    }
+
     this.leaves.visible = this.windStrength > 0.4;
     if (this.leaves.visible) {
       const pos = this.leaves.geometry.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < 300; i++) {
-        pos.setX(i, pos.getX(i) + dt * (2 + this.windStrength * 5));
-        pos.setY(i, pos.getY(i) + Math.sin(this.transitionT * 3 + i) * dt * 0.5);
+      for (let i = 0; i < 320; i++) {
+        pos.setX(i, pos.getX(i) + dt * (2.5 + this.windStrength * 7));
+        pos.setY(i, pos.getY(i) + Math.sin(this.t * 2.6 + i) * dt * 0.6);
         if (pos.getX(i) > playerPos.x + 35) pos.setX(i, playerPos.x - 35);
       }
       pos.needsUpdate = true;
     }
-    (this.mist.material as THREE.MeshBasicMaterial).opacity = this.kind === 'fog' ? 0.35 : 0;
-    // trees sway
-    for (const t of trees) t.rotation.z = Math.sin(this.transitionT * 1.2 + t.position.x) * 0.02 * (1 + this.windStrength * 3);
+    (this.mist.material as THREE.MeshBasicMaterial).opacity = this.kind === 'fog' ? 0.42 : Math.min(0.05, this.wetness * 0.05);
+    this.mist.position.set(playerPos.x, 1.4, playerPos.z);
+    for (const tr of trees) {
+      tr.rotation.z = Math.sin(this.t * 1.35 + tr.position.x * 0.7) * 0.016 * (1 + this.windStrength * 4);
+      tr.rotation.x = Math.cos(this.t * 1.1 + tr.position.z * 0.6) * 0.010 * (1 + this.windStrength * 3);
+    }
   }
 }
 
+/** Sun-lit dust motes inside the shed + a soft light shaft from the open front. */
 export class DustParticles {
   points: THREE.Points;
   constructor(scene: THREE.Scene) {
     const geo = new THREE.BufferGeometry();
-    const N = 250;
+    const N = 320;
     const pos = new Float32Array(N * 3);
     const rng = new RNG(55);
     for (let i = 0; i < N; i++) {
-      pos[i * 3] = rng.range(-1.8, 1.8); pos[i * 3 + 1] = rng.range(0.3, 2.6); pos[i * 3 + 2] = rng.range(-13.2, -8.8);
+      pos[i * 3] = rng.range(-1.9, 1.9); pos[i * 3 + 1] = rng.range(0.25, 2.7); pos[i * 3 + 2] = rng.range(-13.4, -8.6);
     }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xfff2d0, size: 0.02, transparent: true, opacity: 0.5 }));
+    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xfff0cf, size: 0.022, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
     scene.add(this.points);
   }
-  update(dt: number): void {
+  update(dt: number, daylight: number): void {
     const pos = this.points.geometry.attributes.position as THREE.BufferAttribute;
+    const t = performance.now() * 0.001;
     for (let i = 0; i < pos.count; i++) {
-      pos.setY(i, pos.getY(i) + Math.sin(performance.now() * 0.001 + i) * dt * 0.05);
+      pos.setY(i, pos.getY(i) + Math.sin(t * 0.6 + i * 1.7) * dt * 0.09);
+      pos.setX(i, pos.getX(i) + Math.cos(t * 0.4 + i) * dt * 0.05);
+      if (pos.getY(i) > 2.8) pos.setY(i, 0.25);
     }
     pos.needsUpdate = true;
+    (this.points.material as THREE.PointsMaterial).opacity = 0.12 + daylight * 0.5;
   }
 }

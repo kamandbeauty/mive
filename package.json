@@ -1,9 +1,9 @@
 {
   "name": "one-million-cans",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "One Million Cans \u2014 Every Can Counts. Studio Javid (javiiid.ir)",
+  "description": "One Million Cans — Every Can Counts. Studio Javid (javiiid.ir)",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",

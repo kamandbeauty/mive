@@ -36,8 +36,16 @@ export function woodTexture(base = '#8a6a48', planks = 6): THREE.CanvasTexture {
       ctx.stroke();
     }
     ctx.fillStyle = 'rgba(20,12,5,0.8)'; ctx.fillRect(0, p * ph, 512, 2);
+    ctx.fillStyle = 'rgba(255,240,210,0.07)'; ctx.fillRect(0, p * ph + 2, 512, 2); // lit top edge
+    // knots
+    if (rng.next() > 0.55) {
+      const kx = rng.next() * 512, ky = p * ph + ph * rng.range(0.3, 0.7);
+      const g = ctx.createRadialGradient(kx, ky, 0, kx, ky, rng.range(5, 11));
+      g.addColorStop(0, 'rgba(40,24,10,0.85)'); g.addColorStop(0.6, 'rgba(70,44,20,0.45)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(kx, ky, 12, 0, 7); ctx.fill();
+    }
   }
-  grain(ctx, 512, 512, 2500, 0.08, rng);
+  grain(ctx, 512, 512, 3200, 0.10, rng);
   return tex(c);
 }
 
@@ -45,30 +53,70 @@ export function sidingTexture(color = '#c9b8a3'): THREE.CanvasTexture {
   const [c, ctx] = canvas(512, 512); const rng = new RNG(7);
   ctx.fillStyle = color; ctx.fillRect(0, 0, 512, 512);
   for (let y = 0; y < 512; y += 32) {
-    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(0, y, 512, 4);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(0, y + 4, 512, 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.fillRect(0, y, 512, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.20)'; ctx.fillRect(0, y + 4, 512, 3);
+    for (let x = 0; x < 512; x += 64) { // butt joints between boards
+      ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(x + (y % 128 ? 20 : 60), y + 6, 2, 24);
+    }
   }
-  grain(ctx, 512, 512, 1800, 0.06, rng);
+  // chalky paint wear
+  for (let i = 0; i < 18; i++) {
+    const g = ctx.createRadialGradient(rng.next() * 512, rng.next() * 512, 0, rng.next() * 512, rng.next() * 512, 60);
+    g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 512);
+  }
+  grain(ctx, 512, 512, 2600, 0.08, rng);
   return tex(c);
 }
 
 export function grassTexture(): THREE.CanvasTexture {
   const [c, ctx] = canvas(512, 512); const rng = new RNG(11);
-  ctx.fillStyle = '#4a7c3a'; ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 9000; i++) {
-    const g = rng.next();
-    ctx.strokeStyle = g > 0.6 ? '#5d9b4a' : g > 0.3 ? '#3d6b30' : '#6b8f3f';
-    ctx.lineWidth = 1;
-    const x = rng.next() * 512, y = rng.next() * 512;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + rng.range(-2, 2), y - rng.range(2, 6)); ctx.stroke();
+  ctx.fillStyle = '#3f6b32'; ctx.fillRect(0, 0, 512, 512);
+  // large tonal patches (sun/drought stress) so lawns are never a flat green
+  for (let i = 0; i < 26; i++) {
+    const x = rng.next() * 512, y = rng.next() * 512, r = rng.range(30, 130);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const dry = rng.next() > 0.55;
+    g.addColorStop(0, dry ? 'rgba(150,150,72,0.30)' : 'rgba(96,158,74,0.30)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   }
-  return tex(c, 10, 15);
+  // dirt showing through
+  for (let i = 0; i < 40; i++) {
+    ctx.fillStyle = `rgba(${80 + rng.int(0, 30)},${58 + rng.int(0, 20)},36,${0.10 + rng.next() * 0.2})`;
+    ctx.beginPath(); ctx.ellipse(rng.next() * 512, rng.next() * 512, rng.range(3, 16), rng.range(2, 9), rng.next() * 6, 0, 7); ctx.fill();
+  }
+  // blades, 3 passes for depth
+  for (let pass = 0; pass < 3; pass++) {
+    ctx.lineWidth = pass === 2 ? 1.4 : 1;
+    for (let i = 0; i < 5200; i++) {
+      const g = rng.next();
+      ctx.strokeStyle = g > 0.72 ? '#74ad52' : g > 0.42 ? '#4d8238' : g > 0.16 ? '#356026' : '#8a9c4e';
+      if (pass === 2 && g < 0.55) continue;
+      const x = rng.next() * 512, y = rng.next() * 512;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + rng.range(-2.5, 2.5), y - rng.range(3, 8)); ctx.stroke();
+    }
+  }
+  grain(ctx, 512, 512, 2600, 0.07, rng);
+  return tex(c, 12, 18);
 }
 
 export function asphaltTexture(): THREE.CanvasTexture {
   const [c, ctx] = canvas(512, 512); const rng = new RNG(23);
-  ctx.fillStyle = '#3a3a3c'; ctx.fillRect(0, 0, 512, 512);
-  grain(ctx, 512, 512, 12000, 0.12, rng);
+  ctx.fillStyle = '#34343a'; ctx.fillRect(0, 0, 512, 512);
+  // aggregate: individual stones catching light (big contributor to the normal map)
+  for (let i = 0; i < 9000; i++) {
+    const v = rng.next();
+    ctx.fillStyle = v > 0.75 ? `rgba(190,192,196,${0.10 + rng.next() * 0.22})`
+      : v > 0.4 ? `rgba(12,12,14,${0.15 + rng.next() * 0.25})` : `rgba(90,92,98,${0.08 + rng.next() * 0.16})`;
+    ctx.beginPath(); ctx.arc(rng.next() * 512, rng.next() * 512, rng.range(0.6, 2.2), 0, 7); ctx.fill();
+  }
+  // darker tar patch repairs
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = `rgba(22,22,26,${0.35 + rng.next() * 0.3})`;
+    ctx.beginPath(); ctx.ellipse(rng.next() * 512, rng.next() * 512, rng.range(28, 90), rng.range(20, 60), rng.next() * 6, 0, 7); ctx.fill();
+  }
+  grain(ctx, 512, 512, 6000, 0.10, rng);
   // cracks
   ctx.strokeStyle = 'rgba(15,15,15,0.7)'; ctx.lineWidth = 1.5;
   for (let i = 0; i < 6; i++) {
@@ -87,8 +135,21 @@ export function asphaltTexture(): THREE.CanvasTexture {
 
 export function concreteTexture(): THREE.CanvasTexture {
   const [c, ctx] = canvas(512, 512); const rng = new RNG(31);
-  ctx.fillStyle = '#9a9a94'; ctx.fillRect(0, 0, 512, 512);
-  grain(ctx, 512, 512, 6000, 0.07, rng);
+  ctx.fillStyle = '#9c9c96'; ctx.fillRect(0, 0, 512, 512);
+  // tonal blotches + weathering streaks
+  for (let i = 0; i < 30; i++) {
+    const x = rng.next() * 512, y = rng.next() * 512, r = rng.range(24, 110);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, rng.next() > 0.5 ? 'rgba(120,120,116,0.22)' : 'rgba(196,196,190,0.20)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  }
+  // control joints (saw-cut lines) with dirt + moss
+  for (const p of [170, 340]) {
+    ctx.fillStyle = 'rgba(52,52,50,0.65)'; ctx.fillRect(0, p, 512, 3);
+    ctx.fillStyle = 'rgba(96,104,66,0.30)'; ctx.fillRect(0, p + 3, 512, 2);
+  }
+  grain(ctx, 512, 512, 9000, 0.09, rng);
   ctx.strokeStyle = 'rgba(60,60,58,0.5)'; ctx.lineWidth = 1;
   for (let i = 0; i < 4; i++) {
     ctx.beginPath(); let x = rng.next() * 512, y = rng.next() * 512; ctx.moveTo(x, y);
@@ -101,13 +162,20 @@ export function concreteTexture(): THREE.CanvasTexture {
 export function roofTexture(): THREE.CanvasTexture {
   const [c, ctx] = canvas(512, 512); const rng = new RNG(47);
   ctx.fillStyle = '#4a4a52'; ctx.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 512; y += 24) {
-    for (let x = 0; x < 512; x += 32) {
-      ctx.fillStyle = `rgba(${50 + rng.int(0, 30)},${50 + rng.int(0, 30)},${60 + rng.int(0, 30)},0.9)`;
-      ctx.fillRect(x + (y % 48 ? 0 : 16), y, 30, 22);
+  for (let y = 0; y < 512; y += 26) {
+    for (let x = -16; x < 536; x += 34) {
+      const j = rng.int(-14, 14);
+      ctx.fillStyle = `rgba(${62 + j},${62 + j},${72 + j},0.95)`;
+      ctx.fillRect(x + (y % 52 ? 0 : 17), y, 32, 24);
+      ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.fillRect(x + (y % 52 ? 0 : 17), y + 22, 32, 3); // tab shadow
+      ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(x + (y % 52 ? 0 : 17), y, 32, 2);
+      for (let s2 = 0; s2 < 14; s2++) { // granule speckle
+        ctx.fillStyle = `rgba(${rng.int(30, 160)},${rng.int(30, 160)},${rng.int(35, 170)},0.35)`;
+        ctx.fillRect(x + (y % 52 ? 0 : 17) + rng.next() * 30, y + rng.next() * 22, 1.6, 1.6);
+      }
     }
   }
-  grain(ctx, 512, 512, 1500, 0.08, rng);
+  grain(ctx, 512, 512, 2500, 0.10, rng);
   return tex(c);
 }
 
@@ -148,33 +216,72 @@ export function canAtlasTexture(): THREE.CanvasTexture {
   return t;
 }
 
+/**
+ * One can's wrap-around skin: mostly bare aluminium with a printed band, so the
+ * per-instance brand tint multiplies into a believable label.
+ */
+export function canSkinTexture(): THREE.CanvasTexture {
+  const [c, ctx] = canvas(256, 256); const rng = new RNG(71);
+  const g = ctx.createLinearGradient(0, 0, 256, 0);
+  g.addColorStop(0, '#6e7378'); g.addColorStop(0.22, '#d9dee3'); g.addColorStop(0.42, '#f6f8fa');
+  g.addColorStop(0.62, '#cbd1d6'); g.addColorStop(1, '#5d6266');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+  // printed band
+  ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(0, 78, 256, 44);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(0, 132, 256, 12);
+  // lid + base rims
+  ctx.fillStyle = 'rgba(90,96,102,0.85)'; ctx.fillRect(0, 0, 256, 12);
+  ctx.fillStyle = 'rgba(230,235,240,0.7)'; ctx.fillRect(0, 12, 256, 4);
+  ctx.fillStyle = 'rgba(70,74,80,0.85)'; ctx.fillRect(0, 240, 256, 16);
+  ctx.fillStyle = 'rgba(200,206,212,0.5)'; ctx.fillRect(0, 232, 256, 4);
+  // scuffs + condensation rings give the derived normal map something to bite on
+  for (let i = 0; i < 260; i++) {
+    ctx.strokeStyle = `rgba(255,255,255,${0.05 + rng.next() * 0.16})`;
+    ctx.lineWidth = rng.range(0.4, 1.2);
+    const x = rng.next() * 256, y = rng.next() * 256;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + rng.range(-14, 14), y + rng.range(-4, 4)); ctx.stroke();
+  }
+  for (let i = 0; i < 60; i++) {
+    ctx.fillStyle = `rgba(40,44,48,${0.05 + rng.next() * 0.12})`;
+    ctx.beginPath(); ctx.ellipse(rng.next() * 256, rng.next() * 256, rng.range(1, 5), rng.range(1, 3), 0, 0, 7); ctx.fill();
+  }
+  return tex(c);
+}
+
 /** Aggregate mountain surface texture: dense can pattern. */
-export function mountainTexture(): THREE.CanvasTexture {
+export function mountainTexture(rx = 1, ry = 1): THREE.CanvasTexture {
   const [c, ctx] = canvas(1024, 1024); const rng = new RNG(99);
-  // Dull aluminium base: a crushed pile is mostly bare metal + shadow, not confetti.
-  ctx.fillStyle = '#4c5054'; ctx.fillRect(0, 0, 1024, 1024);
-  const silvers = ['#c9ced2', '#b6bcc2', '#a7adb3', '#d7dce0', '#8f959b'];
-  for (let i = 0; i < 6200; i++) {
-    const x = rng.next() * 1024, y = rng.next() * 1024, w = rng.range(12, 20), h = rng.range(16, 30);
+  // Dark gaps between cans. A crushed heap is mostly shadow; if the base is light the whole
+  // mountain reads as one pale blob once the texels fall below a pixel.
+  ctx.fillStyle = '#2c2f33'; ctx.fillRect(0, 0, 1024, 1024);
+  const silvers = ['#b9c0c6', '#a3aab1', '#8e959c', '#cbd2d8', '#7c838a'];
+  // One tile covers ~5.5 m of pile, so a 60 px can is ~0.32 m on the ground: far larger than a
+  // real can, but the pile is 12 m tall and viewed from 25 m+ — legibility beats literal scale,
+  // and the instanced layer supplies the true-size cans when you walk up to it.
+  for (let i = 0; i < 950; i++) {
+    const x = rng.next() * 1024, y = rng.next() * 1024;
+    const w = rng.range(40, 78), h = rng.range(52, 104);
     ctx.save(); ctx.translate(x, y); ctx.rotate(rng.next() * Math.PI);
-    // ~22% of the pile still shows a printed label, the rest is raw aluminium
-    if (rng.next() < 0.22) ctx.fillStyle = CAN_DESIGNS[Math.floor(rng.next() * CAN_DESIGNS.length)].color;
+    // ~34% of the surface still shows a printed label
+    if (rng.next() < 0.34) ctx.fillStyle = CAN_DESIGNS[Math.floor(rng.next() * CAN_DESIGNS.length)].color;
     else ctx.fillStyle = silvers[Math.floor(rng.next() * silvers.length)];
     ctx.fillRect(-w / 2, -h / 2, w, h);
-    ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(-w / 2, -h / 2, w, 2.5); // rim highlight
-    ctx.fillStyle = 'rgba(0,0,0,0.34)'; ctx.fillRect(-w / 2, h / 2 - 3, w, 3);       // shadow
+    const gg = ctx.createLinearGradient(-w / 2, 0, w / 2, 0); // cylindrical shading
+    gg.addColorStop(0, 'rgba(0,0,0,0.6)'); gg.addColorStop(0.4, 'rgba(255,255,255,0.30)');
+    gg.addColorStop(0.6, 'rgba(255,255,255,0.06)'); gg.addColorStop(1, 'rgba(0,0,0,0.62)');
+    ctx.fillStyle = gg; ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.32)'; ctx.fillRect(-w / 2, -h / 2, w, h * 0.09); // rim
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(-w / 2, h / 2 - h * 0.1, w, h * 0.1); // contact shade
     ctx.restore();
   }
   // Ambient darkening so the mass has depth when seen from a distance
-  for (let i = 0; i < 900; i++) {
-    const x = rng.next() * 1024, y = rng.next() * 1024, r = rng.range(6, 26);
+  for (let i = 0; i < 240; i++) {
+    const x = rng.next() * 1024, y = rng.next() * 1024, r = rng.range(28, 96);
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, 'rgba(0,0,0,0.30)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, 'rgba(0,0,0,0.34)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   }
-  const t = tex(c, 9, 13);
-  t.anisotropy = 4;
-  return t;
+  return tex(c, rx, ry);
 }
 
 /** The sign's exact wording — referenced by tests so a typo can never ship. */
