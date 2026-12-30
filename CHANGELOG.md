@@ -70,6 +70,12 @@ line of code here is generated procedurally by this repo, and the branding, econ
 - `pbr()` gained a `tint` option so textures that baked out too dark can be lifted without repainting them;
   chromatic aberration came down from 0.012 to 0.007 (the plain is full of high-contrast edges); the pendant
   bulb was shrunk after it bloomed into a beach ball.
+- **Cans underfoot**: `lotCarpet` lays a ~0.34 m carpet of cans across the whole yard, so you wade through them
+  instead of walking on grass between them — the shed, the doormat apron and the shop board stay clear.
+- **The lever is pulled with the mouse**: holding LMB and *dragging down* at a hand press (levels 1–2) accumulates
+  a pull, and the stroke only advances as far as that pull lets it — stop halfway and the ram stops halfway, let go
+  and the handle springs back. The lever, the ram and the gauge needle all mirror the grip between cycles too
+  (`Crusher.setLeverPull`), and `qa.pullLever(v, holdSec)` can pin it for captures. Powered tiers keep their clock.
 - Suite is 6 files / **47 tests**: added a regression test that the plain never enters the shed footprint or the
   walk corridor (it originally buried the press under 1.5 m of cans). All 15 frames re-rendered from this build.
 

@@ -46,6 +46,10 @@ export class Game {
   private hopper: number[] = [];
   private conveyorQ: number[] = [];
   private crusherQ: number[] = [];
+  /** 0..1 — how far the player has dragged the manual press lever down this stroke. */
+  private leverPull = 0;
+  /** Seconds left of a QA-pinned pull (see qa.pullLever); 0 during normal play. */
+  private leverHold = 0;
 
   private paused = true; // start in menu
   private started = false;
@@ -82,6 +86,15 @@ export class Game {
       this.player.position.set(x, Math.max(1.7, CanInventory.heightAt(x, z) + 1.7), z);
       this.player.yaw = yaw; this.player.pitch = pitch;
       this.player.update(0.016, {} as never, CanInventory.heightAt);
+    },
+    /**
+     * Stage the manual press mid-stroke for captures and manual QA: hold the lever at `v` (0..1) for
+     * `holdSec` seconds, exactly as if the player were keeping the mouse dragged down.
+     */
+    pullLever: (v: number, holdSec = 6) => {
+      this.leverPull = Math.max(0, Math.min(1, v));
+      this.leverHold = holdSec;
+      this.crusher.setLeverPull(this.leverPull);
     },
     setTime: (t: number) => { this.dayNight.timeOfDay = t; },
     setWeather: (w: WeatherKind) => { this.weather.kind = w; },
@@ -589,7 +602,7 @@ export class Game {
     if (p.distanceTo(this.world.shopBoard.position) < 3.2) prompt = `${t('pressE', L)} — ${t('shop', L)}`;
     else if (this.bag.length >= bagCap) prompt = t('bagFull', L);
     else if (p.distanceTo(this.crusher.group.position) < 3.2 && this.bag.length > 0) prompt = t('unload', L);
-    else if (p.distanceTo(this.crusher.group.position) < 3.2 && this.crusherQ.length > 0 && this.econ.s.equipment.crusher <= 1) prompt = t('holdToCrush', L);
+    else if (p.distanceTo(this.crusher.group.position) < 3.2 && this.crusherQ.length > 0 && this.econ.s.equipment.crusher <= 1) prompt = t('dragToCrush', L);
     else if (this.vacuumOn) prompt = t('vacuumOn', L);
     this.ui.updateHUD({
       crushed: TOTAL_CANS - this.inv.remaining(),
@@ -689,14 +702,29 @@ export class Game {
     // shed pressing the operate button. From level 3 the motor drives cycles on its own.
     const manualCrusher = this.econ.s.equipment.crusher <= 1;
     const nearCrusher = p.distanceTo(this.crusher.group.position) < 3.2;
-    if (!this.crusher.busy && this.crusherQ.length > 0 && (!manualCrusher || (input.operate && nearCrusher))) {
+    // The hand press is *worked by the mouse*: dragging down while holding LMB pulls the lever, and the
+    // stroke only advances as far as the pull lets it. Releasing leaves the ram wherever it stopped,
+    // then the spring on the handle takes it back up. Powered tiers ignore all of this.
+    const drag = this.input.consumeDrag();
+    if (this.leverHold > 0) {
+      this.leverHold -= dt;                       // QA/capture pin, no spring-back
+    } else if (manualCrusher && nearCrusher && this.input.state.operate) {
+      this.leverPull = Math.min(1, this.leverPull + drag / 190);
+    } else {
+      this.leverPull = Math.max(0, this.leverPull - dt * 0.9);
+    }
+    this.crusher.setLeverPull(manualCrusher ? this.leverPull : 0);
+    const pulling = this.leverPull > 0.06;
+    if (!this.crusher.busy && this.crusherQ.length > 0 && (!manualCrusher || ((input.operate || pulling) && nearCrusher))) {
       const batch = Math.min(this.econ.crusherBatch(), this.crusherQ.length);
       this.crushBatch = this.crusherQ.splice(0, batch);
       this.crushCycleLeft = this.crusher.startCycle();
       this.audio.lever();
     }
     if (this.crusher.busy) {
-      if (this.crusher.update(dt, this.crushCycleLeft)) {
+      // a full stroke needs a full pull: no drag, no advance (powered machines keep their own clock)
+      const drive = manualCrusher ? 0.06 + 2.6 * this.leverPull : 1;
+      if (this.crusher.update(dt * drive, this.crushCycleLeft)) {
         // batch complete: each can → CRUSHED, +1 coin each
         for (const id of this.crushBatch) {
           if (this.inv.transition(id, CanState.CRUSHED)) this.econ.awardCrush(1);
@@ -704,6 +732,7 @@ export class Game {
         if (manualCrusher) this.econ.s.stats.manualCrushOps++;
         else this.econ.s.stats.autoCrushOps++;
         this.audio.crush(); this.audio.coin();
+        this.leverPull = 0;
         this.crushBatch = [];
         this.visuals.sync(this.inv.remaining(), this.inv.crushed());
         this.checkCompletion();

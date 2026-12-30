@@ -295,6 +295,17 @@ export class Crusher {
     // Capped so a maxed machine can never grow into the Studio Javid sign above it.
     this.group.scale.setScalar(Math.min(s, 1.15));
   }
+  /**
+   * Mirror the player's grip on the handle (0 = at rest, 1 = pulled through the whole stroke).
+   * The lever and ram track this between cycles too, so a half-pull visibly stops half-down.
+   */
+  setLeverPull(v: number): void {
+    const e = THREE.MathUtils.clamp(v, 0, 1);
+    if (this.busy) return;                    // update() owns the animation mid-stroke
+    this.lever.rotation.z = -0.62 + e * 1.05;
+    this.needle.rotation.z = 0.9 - e * 1.4;
+    this.ram.position.y = ((this.ram.userData.top as number) ?? this.ram.position.y) - e * 0.06;
+  }
   /** Start a crush cycle. Returns cycle duration. */
   startCycle(): number {
     this.busy = true; this.crushT = 0;

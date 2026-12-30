@@ -135,6 +135,20 @@ image is neither black, nor blown out, nor a flat fill, and 291 distinct colours
 proves the shading has range. No page errors and no WebGL shader warnings means every GLSL program
 (sky, composite, bright pass, blur) compiled and drew on a real WebGL2 driver.
 
+## 4c. Reference-fidelity pass (matching the genre's look, with our own assets)
+
+A published can-crushing simulator was used as an **art-direction reference only** — no model, texture, audio,
+name or logo from it is in this repository. Everything below is procedural code in this repo, and each row says
+how it is checked:
+
+| Module | What it adds | How it is proven |
+|---|---|---|
+| `src/world/World.ts` (barn) | Barn-board cladding, pale casing at corners/jamb/header, shingled gable with overhang + soffit + verge boards, plank floor on a footing, cross-braced doors on strap hinges stood open outside, cased side windows on the night-glow set, gooseneck lantern in `porchLights`, shelving/crates/pallet/clutter | frames `03`, `15`; `branding.test.ts` keeps the shed at 4×5×3 and the plaque clear of the maxed press |
+| `src/world/World.ts` (plain) | `fieldCoverage`/`fieldHeight`/`canField`: one 420 m heightfield of cans banked against the barn, plus `lotCarpet` so the yard itself is wade-deep in cans | `branding.test.ts` asserts the plain stays out of the footprint and the corridor while exceeding 1 m beyond the fence |
+| `src/equipment/Equipment.ts` (press) | Red arbor press on a bench: bolted columns, cap-plated crossbeam, sliding chrome ram, analog tonnage dial with a load-driven needle, 1–6 upright cans under a flat plate, bell-crank lever, hazard chevrons, decal sheet, pump + hose from L3, crushed-disc bin | frames `06`, `16`; `branding.test.ts` footprint/height asserts |
+| `src/input/Input.ts` + `src/core/Game.ts` | The hand press is worked by **dragging the mouse down** while holding LMB: the pull accumulates, the stroke only advances as far as the pull allows, releasing springs the handle back | `Equipment.setLeverPull` mirrors lever/ram/needle; `qa.pullLever(v, holdSec)` pins it for the `16` capture |
+| `src/ui/UI.ts` | Four-corner HUD (purse + coins/hr, crushed count + next-goal bar, carry pills, corner prompt) driven by one `HudState` object | `scene.test.ts` asserts both languages through the new selectors, including the bag pill and the next-goal trail |
+
 ## 5. Bugs found by testing and fixed (all real, none cosmetic-only)
 1. **Mountain peak was unreachable** — the original height field put the crest inside the carved shed footprint, so the tallest point was ~10.9 m. Replaced with a ring profile cresting at exactly 12 m (clamped) plus a flat street→shed corridor. Caught by an assertion, not by eye.
 2. **`nearest()` scanned all 1,000,000 entries per call** — collection was O(n); the first simulation could not finish 5,000 steps within 435 s. Added a uniform spatial grid with sliding per-cell windows → ~11 µs/query, and the same simulation now runs in ~2.3 s.

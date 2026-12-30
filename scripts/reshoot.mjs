@@ -72,6 +72,18 @@ await qa(() => document.querySelector('#shop-close')?.click());
 await qa(() => { const g = window.__omc; g.qa.grantCoins(200000); g.qa.maxEquipment(); g.qa.pose(0, -9.5, 0, 0); });
 await shot('06-maxed-workshop', 2500);
 
+// 16 — the hand press worked the way the genre does it: LMB held, mouse dragged down, lever and ram
+// stopped half-way through the stroke. Standing at the bench (never enlarged shed), bag emptied into
+// the queue first so there is a real batch under the plate.
+await qa(() => {
+  const g = window.__omc;
+  g.qa.setTime(0.35); g.qa.setWeather('clear');
+  g.qa.teleport(1.05, -9.3); g.player.yaw = 0.62; g.player.pitch = -0.1;
+  g.qa.collectNow(10); g.unloadBag();
+  g.qa.pullLever(0.62, 8);
+});
+await shot('16-lever-pull', 2000);
+
 // night + storm after the point-light shadow fix
 await qa(() => { const g = window.__omc; g.qa.setTime(0.92); g.qa.setWeather('storm'); g.qa.teleport(6.0, 11); g.player.yaw = 0.25; g.player.pitch = 0.1; });
 await shot('07-night-storm', 3000);

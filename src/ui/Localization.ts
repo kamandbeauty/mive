@@ -34,6 +34,7 @@ const STR: Record<string, { en: string; fa: string }> = {
   unload: { en: 'Press LMB at crusher to unload & crush', fa: 'در خردکن کلیک چپ برای تخلیه و خرد کردن' },
   vacuumOn: { en: 'Vacuum ON (V to toggle)', fa: 'جاروبرقی روشن است (V برای تغییر)' },
   holdToCrush: { en: 'Hold LMB to work the crusher lever', fa: 'LMB را نگه دارید تا اهرم خردکن کار کند' },
+  dragToCrush: { en: 'Hold LMB and drag the mouse down to pull the lever', fa: 'LMB را نگه دارید و ماوس را پایین بکشید تا اهرم کشیده شود' },
   paused: { en: 'Paused', fa: 'متوقف شده' },
   resume: { en: 'Resume', fa: 'ادامه' },
   back: { en: 'Back', fa: 'بازگشت' },

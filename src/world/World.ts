@@ -179,12 +179,28 @@ function shedSkirt(x: number, z: number): number {
   return smooth01((d - 0.45) / 1.4) * (1 - smooth01((d - 0.45) / 12)) * moundAt;
 }
 
+/**
+ * A shallow carpet of cans across the yard itself, so the player is always wading in cans rather
+ * than walking on grass between them. Kept under knee height (0.34 m) because the walkable ground is
+ * still the terrain: the feet disappear into it, which is exactly the read the genre gets right.
+ * The shed, the doorway apron and the shop board stay clear.
+ */
+function lotCarpet(x: number, z: number): number {
+  if (Math.abs(x) > LOT_W / 2 - 0.6 || z > LOT_D / 2 - 1.2 || z < -LOT_D / 2 + 0.4) return 0;
+  if (Math.abs(x) < SHED.w / 2 + 0.5 && z < SHED.z + SHED.d / 2 + 0.9 && z > SHED.z - SHED.d / 2 - 0.5) return 0;
+  if (z > SHED.z + SHED.d / 2 && Math.abs(x) < 2.2) return 0;            // threshold + mat
+  if (Math.hypot(x - 2.75, z + 8.3) < 2.4) return 0;                      // shop board pocket
+  if (Math.hypot(x - 0, z - (LOT_D / 2 - 2)) < 2.6) return 0;             // keep the gate end readable
+  return 0.3 + mound(x * 1.6, z * 1.6) * 0.07 + Math.sin(x * 3.1) * 0.012;
+}
+
 /** Surface height of the can plain at (x, z), in metres above the terrain. */
 export function fieldHeight(x: number, z: number): number {
   const skirt = shedSkirt(x, z);
+  const carpet = lotCarpet(x, z);
   const cov = fieldCoverage(x, z);
   const plain = cov <= 0.001 ? 0 : cov * Math.max(0.15, 1.05 + smooth01(Math.hypot(x, z) / 110) * 1.35 + mound(x, z) * 0.95);
-  return Math.max(plain, skirt);
+  return Math.max(plain, skirt, carpet);
 }
 
 /**
@@ -223,7 +239,8 @@ function lotGround(): THREE.Mesh {
     // gentle undulation outside the lot, dead flat inside (so the pile reads as intentional)
     const n = inside ? 0 : Math.sin(x * 0.13) * Math.cos(z * 0.11) * 0.14 + rng.next() * 0.03;
     // anywhere the can plain covers, the terrain dips below it so no grass shows through the cans
-    const under = fieldCoverage(x, z) > 0.02 ? -0.2 * fieldCoverage(x, z) : 0;
+    const covered = Math.max(fieldCoverage(x, z), fieldHeight(x, z) > 0.05 ? 1 : 0);
+    const under = covered > 0.02 ? -0.2 * covered : 0;
     pos.setY(i, Math.max(n, m > 0.2 ? 0 : n) - 0.012 + under);
   }
   geo.computeVertexNormals();

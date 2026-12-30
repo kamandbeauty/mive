@@ -12,6 +12,12 @@ export class Input {
   onInteract: (() => void) | null = null;
   onVacuumToggle: (() => void) | null = null;
   pointerLocked = false;
+  /**
+   * Vertical mouse travel accumulated while the left button is held. The manual press is worked by
+   * *dragging the lever down* rather than by holding a key, so the look handler has to hand that
+   * distance to the game instead of only steering the camera.
+   */
+  dragDY = 0;
 
   constructor(private el: HTMLElement) {
     window.addEventListener('keydown', (e) => {
@@ -33,10 +39,14 @@ export class Input {
       this.pointerLocked = document.pointerLockElement === el;
     });
     document.addEventListener('mousemove', (e) => {
-      if (this.pointerLocked && this.onLook) this.onLook(e.movementX, e.movementY);
+      if (!this.pointerLocked || !this.onLook) return;
+      this.onLook(e.movementX, e.movementY);
+      if (this.state.operate) this.dragDY += Math.max(0, e.movementY);
     });
   }
   onLook: ((dx: number, dy: number) => void) | null = null;
+  /** Read and clear the accumulated drag (pixels of downward travel since the last call). */
+  consumeDrag(): number { const d = this.dragDY; this.dragDY = 0; return d; }
 
   private sync(): void {
     const k = this.keys;
