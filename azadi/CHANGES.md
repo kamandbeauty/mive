@@ -49,3 +49,5 @@ Note on displacement: the road is a single flat quad and all of its relief comes
   interaction is now consistent on both sides.
 - Removed the first scarf attempt: a tube streaming straight back from the neck was seen
   end-on by the chase camera and read as a horn, not cloth.
+- Debug affordance: `?cam=x,y,z,tx,ty,tz` pins the camera in `A` space after the shot camera is
+  posed (used to inspect the pedestrians' feet at 3 m; harmless when the parameter is absent).

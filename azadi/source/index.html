@@ -22,6 +22,7 @@ import {Mirror} from './kit/steel.js'
 import {sculpt,ell,caps,rbox,smin,smax} from './kit/sculpt.js'
 // scene and geometry
 let seed=7384,R=()=> (seed=seed*16807%2147483647)/2147483647
+window.__camPin=(()=>{const q=new URLSearchParams(location.search).get('cam');return q?q.split(',').map(Number):null})()
 const FILM=+(new URLSearchParams(location.search).get('film')||0)
 const {sin,cos,PI,max,min,exp}=Math,V=T.Vector3,S=new T.Scene,C=new T.PerspectiveCamera(49,9/16,.045,1800),G=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}),w=+new URLSearchParams(location.search).get('w')
 G.setSize(w||1080,(w||1080)*16/9,false);document.body.append(G.domElement)
@@ -2106,6 +2107,7 @@ if(detail){
  }
 }
 
+if(window.__camPin){const a=window.__camPin;C.position.copy(A.localToWorld(new V(a[0],a[1],a[2])));C.lookAt(A.localToWorld(new V(a[3],a[4],a[5])));C.updateMatrixWorld(true)}
 gatherLight();if(!(window.__skip&&window.__skip.reflect))reflectStreet();grade.uniforms.tick.value=f;G.setRenderTarget(buffer);G.render(S,C);G.setRenderTarget(null);G.render(screen,lens)}
 // snow surfaces that live in the shared material cache get the same treatment
 for(let key of [0xf6faff,0xfaf8f6])if(cache[key]&&!cache[key].normalMap)snowSurface(cache[key],{scale:.62,scatter:.32,rep:[5,5]})
