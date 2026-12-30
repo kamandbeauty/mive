@@ -36,10 +36,42 @@ the old renderer — the lighting, material and grading path were rebuilt.
 - **Persian shop**: all 31 equipment rows have `nameFa`, and shop figures/units go through `num()`/`t()` — in `fa`
   mode the panel used to be Persian chrome around English product names and ASCII digits.
 - New `src/tests/render.test.ts` (8 tests) covering derived maps, sky behaviour, PMREM null-safety and the HDR
-  composite, plus localization-integrity tests; suite is 6 files / **46 tests**. All 15 `screenshots/` frames
+  composite, plus localization-integrity tests; suite reached 6 files / 46 tests. All 15 `screenshots/` frames
   re-rendered from the new pipeline (21–126 s each through software WebGL2, no page errors).
 - Fixes in TEST_REPORT.md §5 items **17–23** (sky far-plane disc, double-lit overexposure, chromatic fringing,
   coloured aliasing on the ground, the translucent bag dome, striped pile flanks, washed-out pile colour).
+
+### Reference-driven world pass (same 1.1.0 build)
+Reviewed against a published can-crushing simulator for art direction only — every mesh, texture, material and
+line of code here is generated procedurally by this repo, and the branding, economy and world layout stay our own.
+- **The barn** (`src/world/World.ts`): the shed is now a painted agricultural barn — oxide-red barn boards with
+  nailed, sun-bleached planks (`barnSidingTexture`), pale casing boards at every corner, jamb and header, a shingled
+  gable roof with a real overhang, cut soffit boards, verge trim and ridge cap, a plank floor on a stone footing,
+  two cross-braced plank doors on strap hinges **standing open to the outside**, cased side windows wired into the
+  night-glow set, a gooseneck lantern added to `porchLights`, a red threshold mat, shelving with jars, crates, a
+  pallet of bagged cans, and a broom and shovel by the door.
+- **A plain of cans to the horizon**: new `fieldCoverage`/`fieldHeight`/`canField` build one 420 m heightfield
+  (168×168) tiled with a chunkier can mat (`canFieldTexture`) at 5.2 m per tile, rising ~2.4 m out of the lot and
+  banked against the barn's sides and back so the building reads as buried. Houses settle into the plain, tree
+  trunks disappear into it, and shrubs/stones are suppressed where it covers the ground.
+- **The crusher rebuilt from photographs of real shop presses**: an oxide-red arbor press bolted to a steel bench —
+  machined columns with bolt rows, a cap-plated crossbeam, a chrome ram on a sliding stroke, a cream analog tonnage
+  dial whose **needle sweeps with the load**, upright cans standing in a row (1→6 as the batch grows) that squash
+  under a flat plate, a bell-crank lever with a rubber grip, yellow/black hazard chevrons on the bed lip, a bolted
+  nameplate/DANGER decal sheet, a pump + hydraulic hose on the powered tiers and a bin that catches crushed discs.
+  The press dwells at the bottom of its stroke instead of snapping, and the level scale cap came down to 1.15 so it
+  still clears the plaque.
+- **First-person rig**: black plastic bin liner (creased `plasticCreaseTexture`, held low and central, twist-knotted
+  neck) instead of a tan canvas sack, and red plaid flannel sleeves (`plaidTexture`).
+- **HUD re-laid out** to the conventions of the genre: purse + coins/hr top-left, the running crushed count with its
+  orange next-goal bar pinned top-centre, bag/hopper/queue/throughput/clock pills bottom-left (the bag pill turns
+  amber when full) and the interaction prompt in the lower corner instead of over the crosshair. New `HudState`
+  object, `CRUSH_GOALS`/`nextGoal()` in `Config.ts`, four new localized keys.
+- `pbr()` gained a `tint` option so textures that baked out too dark can be lifted without repainting them;
+  chromatic aberration came down from 0.012 to 0.007 (the plain is full of high-contrast edges); the pendant
+  bulb was shrunk after it bloomed into a beach ball.
+- Suite is 6 files / **47 tests**: added a regression test that the plain never enters the shed footprint or the
+  walk corridor (it originally buried the press under 1.5 m of cans). All 15 frames re-rendered from this build.
 
 ## 1.0.0 — Initial release
 - Complete playable game: FPS controller, 1M-can authoritative inventory, 12 m mountain, shed + Studio Javid sign (javiiid.ir), shop board.

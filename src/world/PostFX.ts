@@ -148,7 +148,7 @@ export class PostFX {
         tBloom: { value: this.bloomA.texture },
         uBloom: { value: 0.34 }, uExposure: { value: 0.95 }, uContrast: { value: 1.035 },
         uSaturation: { value: 1.07 }, uVignette: { value: 0.22 }, uGrain: { value: 0.010 },
-        uTime: { value: 0 }, uCA: { value: 0.012 }, uTint: { value: new THREE.Color(1, 1, 1) },
+        uTime: { value: 0 }, uCA: { value: 0.007 }, uTint: { value: new THREE.Color(1, 1, 1) },
         uNight: { value: 0 }, uWet: { value: 0 },
       },
     });

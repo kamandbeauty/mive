@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { STUDIO_SIGN } from '../world/Textures';
 import { buildWorld } from '../world/World';
 import { Crusher, Conveyor, VacuumUnit, Hands } from '../equipment/Equipment';
+import { fieldHeight } from '../world/World';
 import { BAG_LEVELS, CRUSHER_LEVELS, VACUUM_LEVELS, CONVEYOR_LEVELS, LOT_W, LOT_D, SHED } from '../core/Config';
 import { num, t, STR_KEYS } from '../ui/Localization';
 
@@ -97,5 +98,19 @@ describe('Studio Javid branding (hard requirement)', () => {
       expect(fa, `untranslated key ${key}`).not.toBe(key);
       expect(fa.length, `empty fa string for ${key}`).toBeGreaterThan(0);
     }
+  });
+  it('the surrounding can plain never enters the shed interior or the walk corridor', () => {
+    // Regression: the plain used to bank up 1.5 m of cans *inside* the 4x5 footprint, burying the
+    // press and turning the workshop floor into a can field.
+    for (let x = -SHED.w / 2; x <= SHED.w / 2; x += 0.5) {
+      for (let z = SHED.z - SHED.d / 2; z <= SHED.z + SHED.d / 2 + 1; z += 0.5) {
+        expect(fieldHeight(x, z)).toBeLessThan(0.05);
+      }
+    }
+    // and the corridor from the street to the door stays flat enough to walk
+    for (let z = -8.5; z <= 10; z += 0.5) expect(fieldHeight(0, z)).toBeLessThan(0.05);
+    // out beyond the fence the plain really is there
+    expect(fieldHeight(0, -26)).toBeGreaterThan(1);
+    expect(fieldHeight(30, 0)).toBeGreaterThan(1);
   });
 });

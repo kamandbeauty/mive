@@ -42,12 +42,15 @@ await new Promise((r) => setTimeout(r, 2500));
 await qa(() => { const g = window.__omc; g.qa.setTime(0.33); g.qa.setWeather('clear'); g.qa.teleport(8.6, 10.5); g.player.yaw = 0.36; g.player.pitch = 0.16; });
 await shot('02-day-mountain', 2000);
 
-// Shed, framed through the doorway: crusher + the Studio Javid plaque.
-// Two constraints drive this placement. The "Press E - Equipment Shop" prompt is a DOM pill pinned to
-// the screen centre and appears within 3.2 m of the shop board (2.75, -8.3), so the camera stands 3.6 m
-// clear of it; and the view is kept level, which puts the plaque (6 degrees above eye height at 7.3 m)
-// in the upper third, above the pill rather than behind it.
-await qa(() => { const g = window.__omc; g.qa.teleport(0, -6.0); g.player.yaw = 0; g.player.pitch = 0; });
+// The buried barn: whole gable front in frame, cans banked against the walls on both sides, and the
+// plaque + lit interior readable through the doorway in one shot. pose() drives the camera rig
+// directly because teleport alone leaves it where the player last walked.
+// Standing in the carved corridor 5.5 m from the door. The pile is a ring around the shed with a 12 m
+// crest, so this is the only level eye-height that sees the barn at all — the crest walls hide it from
+// every outside vantage, which is exactly the "buried in cans" read. 5.5 m frames the whole 4.5 m gable
+// at 60 degrees FOV, keeps the shop board 6 m away (outside the 3.2 m prompt radius) and lifts the roof
+// line into the upper third with a 3 degree tilt.
+await qa(() => window.__omc.qa.pose(0, -3.0, 0, 0.06));
 await shot('03-shed-crusher-sign', 2000);
 
 // collecting into the bag from the pile edge
@@ -64,10 +67,9 @@ await qa(() => { const g = window.__omc; g.qa.grantCoins(130000); g.qa.openShop(
 await shot('05-shop', 1500, 'Equipment Shop');
 await qa(() => document.querySelector('#shop-close')?.click());
 
-// maxed workshop (motor + vacuum + conveyor models) from the corridor
-// stand in the flat front corridor and look into the open shed (the pile walls are 11 m tall, so
-// any spot outside the corridor puts the camera on top of the mountain instead of in front of it)
-await qa(() => { const g = window.__omc; g.qa.grantCoins(200000); g.qa.maxEquipment(); g.qa.teleport(0, -7.1); g.player.yaw = 0; g.player.pitch = 0.02; });
+// maxed workshop (motor + vacuum + conveyor models) seen from inside, standing in the carved
+// footprint so the camera is at eye height on the shed floor with the press 2.7 m away
+await qa(() => { const g = window.__omc; g.qa.grantCoins(200000); g.qa.maxEquipment(); g.qa.pose(0, -9.5, 0, 0); });
 await shot('06-maxed-workshop', 2500);
 
 // night + storm after the point-light shadow fix

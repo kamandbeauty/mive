@@ -582,24 +582,27 @@ export class Game {
   }
 
   private updateHUD(): void {
-    const remaining = this.inv.remaining();
-    const bagCap = this.econ.bagCapacity();
     const L = this.ui.lang;
-    const bottom = [
-      `${t('hudBag', L)} ${num(this.bag.length, L)}/${num(bagCap, L)}`,
-      `${t('hudHopper', L)} ${num(this.hopper.length, L)}/${num(HOPPER_CAPACITY, L)}`,
-      `${t('hudCrusherQ', L)} ${num(this.crusherQ.length, L)}`,
-      `${num(this.econ.crusherRate(), L, 1, 1)}/s`,
-      `${t('hudTime', L)} ${formatClock(this.dayNight.timeOfDay, L)}`,
-    ].join(' · ');
+    const bagCap = this.econ.bagCapacity();
     let prompt = '';
     const p = this.player.position;
-    if (p.distanceTo(this.world.shopBoard.position) < 3.2) prompt = `${t('pressE', this.ui.lang)} — ${t('shop', this.ui.lang)}`;
-    else if (this.bag.length >= bagCap) prompt = t('bagFull', this.ui.lang);
-    else if (p.distanceTo(this.crusher.group.position) < 3.2 && this.bag.length > 0) prompt = t('unload', this.ui.lang);
-    else if (p.distanceTo(this.crusher.group.position) < 3.2 && this.crusherQ.length > 0 && this.econ.s.equipment.crusher <= 1) prompt = t('holdToCrush', this.ui.lang);
-    else if (this.vacuumOn) prompt = t('vacuumOn', this.ui.lang);
-    this.ui.updateHUD(remaining, this.econ.s.coins, bottom, prompt);
+    if (p.distanceTo(this.world.shopBoard.position) < 3.2) prompt = `${t('pressE', L)} — ${t('shop', L)}`;
+    else if (this.bag.length >= bagCap) prompt = t('bagFull', L);
+    else if (p.distanceTo(this.crusher.group.position) < 3.2 && this.bag.length > 0) prompt = t('unload', L);
+    else if (p.distanceTo(this.crusher.group.position) < 3.2 && this.crusherQ.length > 0 && this.econ.s.equipment.crusher <= 1) prompt = t('holdToCrush', L);
+    else if (this.vacuumOn) prompt = t('vacuumOn', L);
+    this.ui.updateHUD({
+      crushed: TOTAL_CANS - this.inv.remaining(),
+      coins: this.econ.s.coins,
+      coinsPerHour: this.econ.crusherRate() * 3600,
+      bag: this.bag.length, bagCap,
+      hopper: this.hopper.length, hopperCap: HOPPER_CAPACITY,
+      queue: this.crusherQ.length,
+      throughput: this.econ.crusherRate(),
+      clock: formatClock(this.dayNight.timeOfDay, L),
+      prompt,
+      bagFull: this.bag.length >= bagCap,
+    });
   }
 
   private updateGameplay(dt: number): void {

@@ -266,6 +266,52 @@ export function softDot(inner = 0.0, mid = 0.55, size = 32): THREE.CanvasTexture
   return t;
 }
 
+/**
+ * Decal sheet for the crusher bench: a bolted specification nameplate, a triangular hazard sticker,
+ * a red DANGER band and a motor rating plate. These machines are covered in exactly these labels, and their absence was
+ * the single biggest giveaway that the crusher was a toy.
+ */
+export function pressDecalTexture(): THREE.CanvasTexture {
+  const [c, ctx] = canvas(256, 256);
+  ctx.fillStyle = '#0e1a2e'; ctx.fillRect(0, 0, 256, 256);
+  // --- brushed aluminium nameplate (upper left) ---
+  const plate = ctx.createLinearGradient(6, 6, 122, 122);
+  plate.addColorStop(0, '#d7dade'); plate.addColorStop(0.5, '#a9aeb4'); plate.addColorStop(1, '#cfd3d8');
+  ctx.fillStyle = plate; ctx.fillRect(6, 6, 116, 84);
+  ctx.strokeStyle = '#4a4f55'; ctx.lineWidth = 2; ctx.strokeRect(6, 6, 116, 84);
+  ctx.fillStyle = '#15181c'; ctx.font = 'bold 12px sans-serif';
+  ctx.fillText('MODEL  CB-2500', 12, 24);
+  ctx.font = '9px sans-serif';
+  const rows = ['FORCE      22 T', 'BATCH      2500 CANS', 'CYCLE      40 s', 'MOTOR      7.5 kW / 3~', 'MADE FOR STUDIO JAVID'];
+  rows.forEach((r, i) => ctx.fillText(r, 12, 40 + i * 11));
+  for (const [bx, by] of [[11, 11], [117, 11], [11, 81], [117, 81]]) { // rivet corners
+    ctx.fillStyle = '#7b8086'; ctx.beginPath(); ctx.arc(bx, by, 2.6, 0, 7); ctx.fill();
+    ctx.fillStyle = '#3f444a'; ctx.beginPath(); ctx.arc(bx, by, 1.1, 0, 7); ctx.fill();
+  }
+  // --- hazard triangle ---
+  ctx.fillStyle = '#f2c200'; ctx.beginPath(); ctx.moveTo(150, 10); ctx.lineTo(206, 86); ctx.lineTo(94, 86); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.moveTo(150, 28); ctx.lineTo(192, 80); ctx.lineTo(108, 80); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f2c200'; ctx.font = 'bold 26px sans-serif'; ctx.fillText('!', 143, 74);
+  // --- red DANGER band ---
+  ctx.fillStyle = '#c8202a'; ctx.fillRect(6, 104, 244, 34);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 20px sans-serif'; ctx.fillText('DANGER', 14, 128);
+  ctx.font = '10px sans-serif'; ctx.fillText('KEEP HANDS CLEAR OF CHAMBER', 92, 126);
+  // --- yellow pinch-point strip ---
+  ctx.fillStyle = '#e8b90a'; ctx.fillRect(6, 146, 244, 20);
+  ctx.fillStyle = '#111'; ctx.font = 'bold 12px sans-serif'; ctx.fillText('PINCH POINT  ·  LOCK OUT BEFORE SERVICE', 10, 160);
+  // --- motor rating plate ---
+  ctx.fillStyle = '#2b2f34'; ctx.fillRect(6, 176, 110, 60);
+  ctx.strokeStyle = '#8d9298'; ctx.lineWidth = 1.5; ctx.strokeRect(6, 176, 110, 60);
+  ctx.fillStyle = '#cfd3d8'; ctx.font = '9px sans-serif';
+  ['ABB M3BP 160', '7.5 kW   1455 rpm', 'IP55  INS.F  400V', 'S.N. 0471-JAVID'].forEach((r, i) => ctx.fillText(r, 12, 192 + i * 12));
+  // --- strapping label ---
+  ctx.fillStyle = '#e8e2d0'; ctx.fillRect(126, 176, 124, 60);
+  ctx.fillStyle = '#1b1f24'; ctx.font = 'bold 11px sans-serif'; ctx.fillText('BALE SPEC', 134, 192);
+  ctx.font = '9px sans-serif';
+  ['330 x 220 x 550 mm', 'NET   28.4 kg', 'GROSS 31.0 kg', 'BANDS: 4'].forEach((r, i) => ctx.fillText(r, 134, 206 + i * 10));
+  return tex(c, 1, 1);
+}
+
 export function mountainTexture(rx = 1, ry = 1): THREE.CanvasTexture {
   const [c, ctx] = canvas(1024, 1024); const rng = new RNG(99);
   // Dark gaps between cans. A crushed heap is mostly shadow; if the base is light the whole
@@ -355,4 +401,153 @@ export function shopBoardTexture(): THREE.CanvasTexture {
   grain(ctx, 512, 640, 2000, 0.06, rng);
   const t = tex(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
+}
+
+
+/**
+ * Barn-board cladding: wide vertical boards with a lit bevel edge, deep shadow gaps, sun-bleaching
+ * at the top of each board and nail lines. Painted a dark oxide red, which is what these
+ * agricultural sheds are actually painted.
+ */
+export function barnSidingTexture(color = '#7d2a24'): THREE.CanvasTexture {
+  const [c, ctx] = canvas(512, 512); const rng = new RNG(915);
+  ctx.fillStyle = color; ctx.fillRect(0, 0, 512, 512);
+  const bw = 512 / 8;
+  for (let b = 0; b < 8; b++) {
+    const x = b * bw;
+    // per-board tint so the wall is not a single flat colour
+    const tint = `rgba(${rng.int(0, 30)},${rng.int(0, 12)},${rng.int(0, 8)},0.28)`;
+    ctx.fillStyle = tint; ctx.fillRect(x, 0, bw, 512);
+    const g = ctx.createLinearGradient(x, 0, x + bw, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(0.16, 'rgba(255,255,255,0.10)');
+    g.addColorStop(0.7, 'rgba(0,0,0,0.05)'); g.addColorStop(1, 'rgba(0,0,0,0.5)');
+    ctx.fillStyle = g; ctx.fillRect(x, 0, bw, 512);
+    // chalky sun-bleaching toward the top
+    const sun = ctx.createLinearGradient(0, 0, 0, 512);
+    sun.addColorStop(0, 'rgba(255,225,190,0.16)'); sun.addColorStop(0.55, 'rgba(255,225,190,0)');
+    ctx.fillStyle = sun; ctx.fillRect(x, 0, bw, 512);
+    // nail lines down both edges
+    ctx.fillStyle = 'rgba(20,14,10,0.75)';
+    for (let y = 12; y < 512; y += 64) { ctx.beginPath(); ctx.arc(x + 6, y, 1.7, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(x + bw - 6, y, 1.7, 0, 7); ctx.fill(); }
+    // deep gap between boards
+    ctx.fillStyle = 'rgba(8,4,3,0.92)'; ctx.fillRect(x, 0, 2.5, 512);
+  }
+  // weathered scuffs + a couple of pale worn patches
+  for (let i = 0; i < 320; i++) {
+    ctx.strokeStyle = `rgba(${rng.next() > 0.6 ? '255,240,220' : '10,5,5'},${0.04 + rng.next() * 0.1})`;
+    ctx.lineWidth = rng.range(0.5, 1.8);
+    const x = rng.next() * 512, y = rng.next() * 512, l = rng.range(4, 40);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + rng.range(-3, 3), y + l); ctx.stroke();
+  }
+  grain(ctx, 512, 512, 1400, 0.06, rng);
+  return tex(c, 1, 1);
+}
+
+/** Diagonal yellow/black hazard chevrons, used on the press base plate and the crush chamber lip. */
+export function hazardStripeTexture(): THREE.CanvasTexture {
+  const [c, ctx] = canvas(128, 32);
+  ctx.fillStyle = '#e8b90a'; ctx.fillRect(0, 0, 128, 32);
+  ctx.fillStyle = '#141414';
+  for (let i = -2; i < 10; i++) { ctx.save(); ctx.translate(i * 16, 0); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(8, 0); ctx.lineTo(0, 32); ctx.lineTo(-8, 32); ctx.closePath(); ctx.fill(); ctx.restore(); }
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  const rng = new RNG(77);
+  for (let i = 0; i < 120; i++) ctx.fillRect(rng.next() * 128, rng.next() * 32, rng.range(1, 4), rng.range(1, 2));
+  return tex(c, 1, 1);
+}
+
+/** Analog hydraulic pressure dial: cream face, black ticks, red band, needle, brass bezel. */
+export function gaugeTexture(): THREE.CanvasTexture {
+  const [c, ctx] = canvas(256, 256); const rng = new RNG(512);
+  ctx.fillStyle = '#1b1e22'; ctx.beginPath(); ctx.arc(128, 128, 126, 0, 7); ctx.fill();
+  const bez = ctx.createRadialGradient(96, 92, 10, 128, 128, 120);
+  bez.addColorStop(0, '#e7e2d2'); bez.addColorStop(0.75, '#cfc9b8'); bez.addColorStop(1, '#9a958a');
+  ctx.fillStyle = bez; ctx.beginPath(); ctx.arc(128, 128, 112, 0, 7); ctx.fill();
+  // red overload arc
+  ctx.strokeStyle = '#c02a22'; ctx.lineWidth = 12;
+  ctx.beginPath(); ctx.arc(128, 128, 92, -0.55, 0.5); ctx.stroke();
+  ctx.strokeStyle = '#1d2126';
+  for (let i = 0; i <= 40; i++) {
+    const a = Math.PI * 0.75 + (i / 40) * Math.PI * 1.5;
+    const major = i % 5 === 0;
+    ctx.lineWidth = major ? 4 : 2;
+    ctx.beginPath();
+    ctx.moveTo(128 + Math.cos(a) * (major ? 70 : 78), 128 + Math.sin(a) * (major ? 70 : 78));
+    ctx.lineTo(128 + Math.cos(a) * 86, 128 + Math.sin(a) * 86); ctx.stroke();
+  }
+  ctx.fillStyle = '#1d2126'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center';
+  [0, 10, 20, 30, 40].forEach((v, i) => {
+    const a = Math.PI * 0.75 + (i / 4) * Math.PI * 1.5;
+    ctx.fillText(String(v), 128 + Math.cos(a) * 54, 128 + Math.sin(a) * 54 + 8);
+  });
+  ctx.font = 'bold 14px sans-serif'; ctx.fillText('TON', 128, 92);
+  ctx.font = '11px sans-serif'; ctx.fillText('MAX 40', 128, 176);
+  // needle
+  const na = Math.PI * 0.75 + 0.62 * Math.PI * 1.5;
+  ctx.strokeStyle = '#c02a22'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(128 - Math.cos(na) * 16, 128 - Math.sin(na) * 16); ctx.lineTo(128 + Math.cos(na) * 84, 128 + Math.sin(na) * 84); ctx.stroke();
+  ctx.fillStyle = '#22262b'; ctx.beginPath(); ctx.arc(128, 128, 12, 0, 7); ctx.fill();
+  // glass scuff + vignette
+  ctx.fillStyle = 'rgba(255,255,255,0.10)';
+  ctx.beginPath(); ctx.ellipse(96, 96, 52, 30, -0.7, 0, 7); ctx.fill();
+  for (let i = 0; i < 60; i++) { ctx.fillStyle = `rgba(0,0,0,${0.02 + rng.next() * 0.05})`; ctx.fillRect(rng.next() * 256, rng.next() * 256, rng.range(1, 5), 1); }
+  return tex(c, 1, 1);
+}
+
+/** Woven plaid flannel for the work sleeves: red base, cream + navy over-check. */
+export function plaidTexture(): THREE.CanvasTexture {
+  const [c, ctx] = canvas(128, 128); const rng = new RNG(64);
+  ctx.fillStyle = '#9c2f28'; ctx.fillRect(0, 0, 128, 128);
+  const stripe = (pos: number, w: number, col: string, axis: 'x' | 'y') => {
+    ctx.fillStyle = col;
+    if (axis === 'x') ctx.fillRect(pos, 0, w, 128); else ctx.fillRect(0, pos, 128, w);
+  };
+  stripe(18, 16, 'rgba(20,32,64,0.55)', 'x'); stripe(18, 16, 'rgba(20,32,64,0.55)', 'y');
+  stripe(82, 12, 'rgba(232,222,200,0.35)', 'x'); stripe(82, 12, 'rgba(232,222,200,0.35)', 'y');
+  stripe(56, 3, 'rgba(240,232,210,0.75)', 'x'); stripe(56, 3, 'rgba(240,232,210,0.75)', 'y');
+  stripe(112, 3, 'rgba(10,10,12,0.6)', 'x'); stripe(112, 3, 'rgba(10,10,12,0.6)', 'y');
+  for (let i = 0; i < 900; i++) { ctx.fillStyle = `rgba(0,0,0,${0.03 + rng.next() * 0.07})`; ctx.fillRect(rng.next() * 128, rng.next() * 128, 1, rng.range(1, 3)); }
+  return tex(c, 3, 3);
+}
+
+/**
+ * A dense mat of cans seen from above/side, used for the field that spreads to the horizon.
+ * Coarser than the pile texture and with heavier dark gaps so it still reads as cans after
+ * mipmapping, instead of dissolving into flat beige.
+ */
+export function canFieldTexture(rx = 1, ry = 1, seed = 404): THREE.CanvasTexture {
+  const [c, ctx] = canvas(512, 512); const rng = new RNG(seed);
+  ctx.fillStyle = '#26272a'; ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 2600; i++) {
+    const x = rng.next() * 512, y = rng.next() * 512;
+    const w = rng.range(5, 11), h = rng.range(11, 20);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rng.range(-1.4, 1.4));
+    const body = rng.next() < 0.44
+      ? CAN_DESIGNS[Math.floor(rng.next() * CAN_DESIGNS.length)].color
+      : `hsl(${rng.int(24, 44)},${rng.int(6, 20)}%,${rng.int(46, 82)}%)`;
+    const g = ctx.createLinearGradient(-w, 0, w, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0.6)'); g.addColorStop(0.3, body); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = g; ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = 'rgba(230,232,235,0.85)'; ctx.fillRect(-w / 2, -h / 2, w, 1.6); ctx.fillRect(-w / 2, h / 2 - 1.6, w, 1.6);
+    ctx.restore();
+  }
+  return tex(c, rx, ry);
+}
+
+
+/** Creased black plastic sheeting: used as the skin of the collection liner so it catches
+ *  specular streaks along the folds instead of reading as a matte canvas ball. */
+export function plasticCreaseTexture(): THREE.CanvasTexture {
+  const [c, ctx] = canvas(256, 256); const rng = new RNG(1313);
+  ctx.fillStyle = '#121417'; ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) { // long creases, bright on one flank and black on the other
+    const x = rng.next() * 256, y = rng.next() * 256, l = rng.range(30, 120), a = rng.range(-1.2, 1.2);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+    const g = ctx.createLinearGradient(0, -3, 0, 3);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.45, `rgba(120,128,138,${0.12 + rng.next() * 0.22})`);
+    g.addColorStop(0.55, 'rgba(0,0,0,0.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(-l / 2, -3, l, 6);
+    ctx.restore();
+  }
+  for (let i = 0; i < 400; i++) { ctx.fillStyle = `rgba(255,255,255,${rng.next() * 0.05})`; ctx.fillRect(rng.next() * 256, rng.next() * 256, rng.range(1, 3), 1); }
+  return tex(c, 2, 2);
 }

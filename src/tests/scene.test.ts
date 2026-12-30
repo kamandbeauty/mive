@@ -176,16 +176,19 @@ describe('Scene construction (headless, real modules)', () => {
     expect(root.querySelector('.restart-btn')!.textContent).toBe('Restart Game');
     // HUD follows the selected language (Persian digits + label under RTL)
     ui.setLang('fa');
-    ui.updateHUD(TOTAL_CANS - 50000, 50000, 'bag', 'press E');
-    expect(root.querySelector('.hud-tl .num')!.textContent).toBe('۹۵۰٬۰۰۰');
-    expect(root.querySelector('.hud-tl .label')!.textContent).toBe('قوطی‌های باقی‌مانده');
-    expect(root.querySelector('.hud-tl .pct')!.textContent).toBe('۵٫۰۰٪ تکمیل شده'); // digits AND percent sign localise
-    expect(root.querySelector('.hud-tr span')!.textContent).toBe('۵۰٬۰۰۰');
+    const hud = { crushed: 50000, coins: 50000, coinsPerHour: 1800, bag: 12, bagCap: 25, hopper: 40, hopperCap: 5000, queue: 3, throughput: 0.5, clock: '10:00', prompt: 'press E', bagFull: false };
+    ui.updateHUD(hud);
+    expect(root.querySelector('.hud-goal .num')!.textContent).toBe('۵۰٬۰۰۰');
+    expect(root.querySelector('.hud-goal .label')!.textContent).toBe('قوطی‌های خردشده');
+    expect(root.querySelector('.hud-goal .pct')!.textContent).toBe('۵٫۰۰٪ تکمیل شده'); // digits AND percent sign localise
+    expect(root.querySelector('.hud-coins .row span')!.textContent).toBe('۵۰٬۰۰۰');
+    expect(root.querySelector('.hud-bag')!.textContent).toContain('۱۲/۲۵'); // bag pill, localised
     ui.setLang('en');
     expect(root.getAttribute('dir')).toBe('ltr');
-    ui.updateHUD(TOTAL_CANS - 50000, 50000, 'bag', 'press E');
-    expect(root.querySelector('.hud-tl .num')!.textContent).toBe('950,000');
-    expect(root.querySelector('.hud-tl .pct')!.textContent).toContain('5.00%');
+    ui.updateHUD(hud);
+    expect(root.querySelector('.hud-goal .num')!.textContent).toBe('50,000');
+    expect(root.querySelector('.hud-goal .pct')!.textContent).toContain('5.00%');
+    expect(root.querySelector('.hud-goal .goal')!.textContent).toContain('next goal 100,000');
     ui.setLang('fa');
     expect(root.querySelector('.restart-btn')!.textContent).toBe('شروع مجدد');
     ui.setLang('en');

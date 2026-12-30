@@ -1,7 +1,14 @@
-import { BAG_LEVELS, CRUSHER_LEVELS, VACUUM_LEVELS, CONVEYOR_LEVELS, TOTAL_CANS } from '../core/Config';
+import { BAG_LEVELS, CRUSHER_LEVELS, VACUUM_LEVELS, CONVEYOR_LEVELS, TOTAL_CANS, nextGoal } from '../core/Config';
 import type { Economy } from '../economy/Economy';
 import type { Settings } from '../save/SaveSystem';
 import { t, num, type Lang } from './Localization';
+
+/** Everything the HUD needs for one frame; built by Game.updateHUD(). */
+export interface HudState {
+  crushed: number; coins: number; coinsPerHour: number;
+  bag: number; bagCap: number; hopper: number; hopperCap: number; queue: number;
+  throughput: number; clock: string; prompt: string; bagFull: boolean;
+}
 
 export interface UIHandlers {
   onContinue: () => void;
@@ -16,12 +23,14 @@ export interface UIHandlers {
 
 export class UI {
   root: HTMLDivElement;
-  private hudRemaining: HTMLDivElement;
+  private hudCrushed: HTMLDivElement;
   private hudPct: HTMLDivElement;
   private hudBar: HTMLDivElement;
+  private hudTrail: HTMLDivElement;
   private hudCoins: HTMLDivElement;
-  private hudBottom: HTMLDivElement;
-  private hudCenter: HTMLDivElement;
+  private hudRate: HTMLDivElement;
+  private hudBag: HTMLDivElement;
+  private hudPrompt: HTMLDivElement;
   private saveIndicator: HTMLDivElement;
   private menu: HTMLDivElement;
   private shopEl: HTMLDivElement;
@@ -45,18 +54,28 @@ export class UI {
     <style>
       #ui-root{position:fixed;inset:0;pointer-events:none;font-family:'Vazirmatn',system-ui,sans-serif;color:#fff;z-index:10}
       #ui-root[dir=rtl]{direction:rtl}
-      .hud-tl{position:absolute;top:calc(12px + env(safe-area-inset-top));left:16px;background:rgba(10,18,12,.55);backdrop-filter:blur(6px);padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.12);min-width:190px}
-      .hud-tl .label{font-size:11px;letter-spacing:.14em;opacity:.8}
-      .hud-tl .num{font-size:26px;font-weight:800;line-height:1.1}
-      .hud-tl .pct{font-size:12px;opacity:.85}
-      .bar{height:5px;background:rgba(255,255,255,.18);border-radius:3px;margin-top:6px;overflow:hidden}
-      .bar>div{height:100%;background:linear-gradient(90deg,#7ac74f,#c8e64a);width:0%;transition:width .4s}
-      .hud-tr{position:absolute;top:calc(12px + env(safe-area-inset-top));right:16px;background:rgba(10,18,12,.55);backdrop-filter:blur(6px);padding:10px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.12);font-size:20px;font-weight:700;display:flex;align-items:center;gap:8px}
-      .coin{display:inline-block;width:17px;height:17px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a3,#d4af37 55%,#8a6a17);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
-      .hud-bottom{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:rgba(10,18,12,.55);backdrop-filter:blur(6px);padding:8px 18px;border-radius:10px;border:1px solid rgba(255,255,255,.12);font-size:13px;white-space:nowrap}
-      .hud-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center}
-      .crosshair{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.85);margin:0 auto;box-shadow:0 0 4px rgba(0,0,0,.6)}
-      .prompt{margin-top:10px;background:rgba(10,18,12,.7);padding:6px 14px;border-radius:8px;font-size:14px}
+      /* HUD laid out the way the genre does it: purse top-left, the running count and its goal bar
+         pinned top-centre, what you are carrying bottom-left, and the interaction prompt in the
+         lower corner rather than floating in the middle of the screen. */
+      .hud-coins{position:absolute;top:calc(12px + env(safe-area-inset-top));left:16px;background:rgba(10,18,12,.55);backdrop-filter:blur(6px);padding:9px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.12);display:flex;flex-direction:column;gap:2px}
+      .hud-coins .row{display:flex;align-items:center;gap:8px;font-size:23px;font-weight:800;line-height:1}
+      .hud-coins .rate{font-size:11px;opacity:.8;letter-spacing:.04em}
+      .coin{display:inline-block;width:19px;height:19px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a3,#d4af37 55%,#8a6a17);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
+      .hud-goal{position:absolute;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(420px,52vw);text-align:center}
+      .hud-goal .label{font-size:11px;letter-spacing:.16em;opacity:.85;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+      .hud-goal .num{font-size:38px;font-weight:800;line-height:1.05;text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 14px rgba(0,0,0,.5)}
+      .hud-goal .pct{font-size:11px;opacity:.85;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+      .bar{height:7px;background:rgba(8,14,10,.6);border:1px solid rgba(255,255,255,.16);border-radius:4px;margin-top:5px;overflow:hidden}
+      .bar>div{height:100%;background:linear-gradient(90deg,#e2792b,#f0b429);width:0%;transition:width .4s}
+      .hud-trail{margin-top:3px;font-size:11px;opacity:.9;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+      .hud-bag{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:16px;display:flex;gap:8px;flex-wrap:wrap}
+      .pill{background:rgba(10,18,12,.55);backdrop-filter:blur(6px);padding:7px 13px;border-radius:9px;border:1px solid rgba(255,255,255,.12);font-size:14px;font-weight:700;white-space:nowrap}
+      .pill small{font-weight:400;opacity:.75;font-size:11px;margin-inline-end:5px}
+      .pill.warn{border-color:rgba(240,180,41,.7);background:rgba(60,38,6,.6)}
+      .hud-prompt{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));right:16px;max-width:46vw;text-align:end}
+      .prompt{display:inline-block;background:rgba(10,18,12,.7);padding:8px 14px;border-radius:9px;font-size:15px;border:1px solid rgba(255,255,255,.14)}
+      .hud-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
+      .crosshair{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 4px rgba(0,0,0,.6);margin:0 auto}
       .save-ind{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));right:16px;font-size:12px;opacity:.85;background:rgba(10,18,12,.5);padding:4px 10px;border-radius:6px}
       .panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(4,9,6,.5);backdrop-filter:blur(4px);pointer-events:auto}
       .card{background:linear-gradient(160deg,#1c2b1f,#121c14);border:1px solid rgba(212,175,55,.35);border-radius:16px;padding:28px;max-width:560px;width:92%;max-height:88vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.6)}
@@ -85,12 +104,13 @@ export class UI {
       .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:14px}
       .stat-grid div{background:rgba(255,255,255,.06);padding:8px 10px;border-radius:8px}
       .hidden{display:none!important}
-      @media (max-width:700px){ .hud-tl{min-width:150px} .hud-tl .num{font-size:20px} .card{padding:18px} }
+      @media (max-width:700px){ .hud-goal{width:70vw} .hud-goal .num{font-size:26px} .hud-coins .row{font-size:18px} .card{padding:18px} }
     </style>
-    <div class="hud-tl"><div class="label" data-i18n="remaining"></div><div class="num"></div><div class="pct"></div><div class="bar"><div></div></div></div>
-    <div class="hud-tr"><i class="coin"></i><span></span></div>
-    <div class="hud-center"><div class="crosshair"></div><div class="prompt hidden"></div></div>
-    <div class="hud-bottom"></div>
+    <div class="hud-coins"><div class="row"><i class="coin"></i><span></span></div><div class="rate"></div></div>
+    <div class="hud-goal"><div class="label" data-i18n="hudCrushed"></div><div class="num"></div><div class="bar"><div></div></div><div class="hud-trail"><span class="pct"></span> · <span class="goal"></span></div></div>
+    <div class="hud-center"><div class="crosshair"></div></div>
+    <div class="hud-prompt"><div class="prompt hidden"></div></div>
+    <div class="hud-bag"></div>
     <div class="save-ind hidden"></div>
     <button class="restart-btn hidden"></button>
     <div class="touch-ui hidden"></div>
@@ -101,12 +121,14 @@ export class UI {
     <div class="panel hidden" id="stats-panel"></div>
     <div class="panel hidden" id="completion-panel"></div>
     `;
-    this.hudRemaining = this.root.querySelector('.hud-tl .num')!;
-    this.hudPct = this.root.querySelector('.hud-tl .pct')!;
+    this.hudCrushed = this.root.querySelector('.hud-goal .num')!;
+    this.hudPct = this.root.querySelector('.hud-goal .pct')!;
     this.hudBar = this.root.querySelector('.bar>div')!;
-    this.hudCoins = this.root.querySelector('.hud-tr span')!;
-    this.hudBottom = this.root.querySelector('.hud-bottom')!;
-    this.hudCenter = this.root.querySelector('.prompt')!;
+    this.hudTrail = this.root.querySelector('.hud-goal .goal')!;
+    this.hudCoins = this.root.querySelector('.hud-coins .row span')!;
+    this.hudRate = this.root.querySelector('.hud-coins .rate')!;
+    this.hudBag = this.root.querySelector('.hud-bag')!;
+    this.hudPrompt = this.root.querySelector('.prompt')!;
     this.saveIndicator = this.root.querySelector('.save-ind')!;
     this.menu = this.root.querySelector('#menu-panel')!;
     this.shopEl = this.root.querySelector('#shop-panel')!;
@@ -122,7 +144,7 @@ export class UI {
 
   applyLang(): void {
     this.root.dir = this.lang === 'fa' ? 'rtl' : 'ltr';
-    this.root.querySelector('[data-i18n="remaining"]')!.textContent = t('remaining', this.lang);
+    this.root.querySelector('[data-i18n="hudCrushed"]')!.textContent = t('hudCrushed', this.lang);
     this.restartBtn.textContent = t('restartGame', this.lang);
   }
   /** Re-localise the currently visible panel only (never force the menu open). */
@@ -132,21 +154,34 @@ export class UI {
     if (!this.menu.classList.contains('hidden')) this.showMenu();
     else if (!this.settingsEl.classList.contains('hidden')) this.showSettings();
     else if (!this.shopEl.classList.contains('hidden') && this.econRef) this.showShop(this.econRef);
-    else this.updateHUD(this.lastRemaining, this.lastCoins, this.lastBottom, this.lastPrompt);
+    else this.updateHUD(this.lastHud);
   }
 
-  private lastRemaining = 0; private lastCoins = 0; private lastBottom = ''; private lastPrompt = '';
-  updateHUD(remaining: number, coins: number, bottom: string, prompt: string): void {
-    this.lastRemaining = remaining; this.lastCoins = coins; this.lastBottom = bottom; this.lastPrompt = prompt;
-    const pct = ((TOTAL_CANS - remaining) / TOTAL_CANS * 100);
-    this.hudRemaining.textContent = num(remaining, this.lang);
-    const pctSign = this.lang === 'fa' ? '٪' : '%';
-    this.hudPct.textContent = `${num(pct, this.lang, 2, 2)}${pctSign} ${t('complete', this.lang)}`;
-    this.hudBar.style.width = `${pct}%`;
-    this.hudCoins.textContent = num(coins, this.lang);
-    this.hudBottom.textContent = bottom;
-    if (prompt) { this.hudCenter.textContent = prompt; this.hudCenter.classList.remove('hidden'); }
-    else this.hudCenter.classList.add('hidden');
+  private lastHud: HudState = { crushed: 0, coins: 0, coinsPerHour: 0, bag: 0, bagCap: 10, hopper: 0, hopperCap: 5000, queue: 0, throughput: 0, clock: '', prompt: '', bagFull: false };
+  updateHUD(h: HudState): void {
+    this.lastHud = h;
+    const L = this.lang;
+    const pct = (h.crushed / TOTAL_CANS) * 100;
+    const goal = nextGoal(h.crushed);
+    this.hudCrushed.textContent = num(h.crushed, L);
+    const pctSign = L === 'fa' ? '٪' : '%';
+    this.hudPct.textContent = `${num(pct, L, 2, 2)}${pctSign} ${t('complete', L)}`;
+    this.hudBar.style.width = `${Math.min(100, (h.crushed / goal) * 100)}%`;
+    this.hudTrail.textContent = `${t('hudNextGoal', L)} ${num(goal, L)} · ${num(TOTAL_CANS, L)}`;
+    this.hudCoins.textContent = num(h.coins, L);
+    this.hudRate.textContent = `${num(h.coinsPerHour, L, 1, 1)} ${t('hudPerHour', L)}`;
+    // what you are carrying, bottom-left; the bag pill turns amber when it is full
+    const pills: [string, string, boolean][] = [
+      [t('hudBag', L), `${num(h.bag, L)}/${num(h.bagCap, L)}`, h.bagFull],
+      [t('hudHopper', L), `${num(h.hopper, L)}/${num(h.hopperCap, L)}`, h.hopper >= h.hopperCap],
+      [t('hudCrusherQ', L), num(h.queue, L), false],
+      [t('hudRate', L), `${num(h.throughput, L, 1, 1)}/s`, false],
+      [t('hudTime', L), h.clock, false],
+    ];
+    this.hudBag.innerHTML = pills.map(([k, v, warn]) =>
+      `<div class="pill${warn ? ' warn' : ''}"><small>${k}</small>${v}</div>`).join('');
+    if (h.prompt) { this.hudPrompt.textContent = h.prompt; this.hudPrompt.classList.remove('hidden'); }
+    else this.hudPrompt.classList.add('hidden');
   }
   showSave(state: 'saving' | 'saved' | 'failed' | null): void {
     if (!state) { this.saveIndicator.classList.add('hidden'); return; }

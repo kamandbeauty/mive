@@ -131,6 +131,85 @@ function tree(rng: RNG, kind: 'oak' | 'maple' | 'pine'): THREE.Group {
   return g;
 }
 
+const FIELD_SIZE = 420;   // metres, one square of cans that runs out under the fog
+const FIELD_TILE = 5.2;   // metres per can-mat tile
+const FIELD_SEG = 168;    // grid resolution of that square
+
+const smooth01 = (v: number) => { const t = THREE.MathUtils.clamp(v, 0, 1); return t * t * (3 - 2 * t); };
+
+/** Low-frequency mound field, deliberately coarse so the plain rolls instead of rippling. */
+function mound(x: number, z: number): number {
+  return (
+    Math.sin(x * 0.031 + 1.7) * Math.cos(z * 0.027 - 0.9) * 0.55 +
+    Math.sin(x * 0.071 - 0.4) * Math.sin(z * 0.063 + 2.1) * 0.3 +
+    Math.cos((x + z) * 0.019) * 0.35
+  );
+}
+
+/**
+ * How buried a point is in the can plain: 0 on the player's own lot and on the street corridor,
+ * 1 out in the open. The lot stays walkable and empty so the pile in front of the shed reads as
+ * *your* pile, while everything beyond the fence line is cans as far as the eye can see.
+ */
+export function fieldCoverage(x: number, z: number): number {
+  const ex = Math.max(0, Math.abs(x) - (LOT_W / 2 - 1.5));
+  const ez = Math.max(0, Math.abs(z) - (LOT_D / 2 - 1.5));
+  let cov = smooth01(Math.hypot(ex, ez) / 11);
+  // the sidewalk + road in front stay clear, the plain returns on the far side of the street
+  if (z > 10 && Math.abs(x) < 70) cov *= smooth01((z - 27) / 15);
+  return cov;
+}
+
+/**
+ * Cans banked hard against the shed's sides and back, tapering out into the plain. The doorway and
+ * the little apron in front of it stay clear, as does the pocket around the shop board, or the two
+ * things you have to walk to would end up buried.
+ */
+function shedSkirt(x: number, z: number): number {
+  if (Math.hypot(x - 2.75, z + 8.3) < 2.8) return 0;      // shop board pocket
+  if (z > -8.2 && Math.abs(x) < 3.6) return 0;             // entrance + path
+  // distance outside the shed footprint. Zero means the point is *inside* the barn — the workshop
+  // floor has to stay clear, or the plain buries the press and the whole interior reads as cans.
+  const dx = Math.max(0, Math.abs(x) - SHED.w / 2 - 0.1);
+  const dz = Math.max(0, Math.abs(z - SHED.z) - SHED.d / 2 - 0.1);
+  const d = Math.hypot(dx, dz);
+  if (d < 0.45) return 0;
+  if (d > 13) return 0;
+  const moundAt = Math.max(0.35, 1.55 + mound(x, z) * 0.5);
+  return smooth01((d - 0.45) / 1.4) * (1 - smooth01((d - 0.45) / 12)) * moundAt;
+}
+
+/** Surface height of the can plain at (x, z), in metres above the terrain. */
+export function fieldHeight(x: number, z: number): number {
+  const skirt = shedSkirt(x, z);
+  const cov = fieldCoverage(x, z);
+  const plain = cov <= 0.001 ? 0 : cov * Math.max(0.15, 1.05 + smooth01(Math.hypot(x, z) / 110) * 1.35 + mound(x, z) * 0.95);
+  return Math.max(plain, skirt);
+}
+
+/**
+ * The plain of cans that surrounds the lot and runs to the horizon — the single strongest read of
+ * "a plot buried in a million cans". One heightfield mesh, one tiled can mat, no extra draw calls.
+ */
+function canField(): THREE.Mesh {
+  const geo = new THREE.PlaneGeometry(FIELD_SIZE, FIELD_SIZE, FIELD_SEG, FIELD_SEG);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    pos.setY(i, fieldHeight(x, z) - 0.03);
+  }
+  geo.computeVertexNormals();
+  const rep = FIELD_SIZE / FIELD_TILE;
+  const mat = pbr(T.canFieldTexture(rep, rep), {
+    roughness: 0.52, metalness: 0.3, normalStrength: 1.1, envMapIntensity: 0.85, roughBase: 0.5, roughVar: 0.4,
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.receiveShadow = true; m.castShadow = false;
+  m.name = 'canField';
+  return m;
+}
+
 /** Ground patch with height-following geometry so the pile sits on it cleanly. */
 function lotGround(): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(260, 260, 80, 80);
@@ -143,7 +222,9 @@ function lotGround(): THREE.Mesh {
     const m = CanInventory.heightAt(x, z);
     // gentle undulation outside the lot, dead flat inside (so the pile reads as intentional)
     const n = inside ? 0 : Math.sin(x * 0.13) * Math.cos(z * 0.11) * 0.14 + rng.next() * 0.03;
-    pos.setY(i, Math.max(n, m > 0.2 ? 0 : n) - 0.012);
+    // anywhere the can plain covers, the terrain dips below it so no grass shows through the cans
+    const under = fieldCoverage(x, z) > 0.02 ? -0.2 * fieldCoverage(x, z) : 0;
+    pos.setY(i, Math.max(n, m > 0.2 ? 0 : n) - 0.012 + under);
   }
   geo.computeVertexNormals();
   const m = pbr(T.grassTexture(), { roughness: 0.97, normalStrength: 0.35, envMapIntensity: 0.3, roughBase: 0.94, roughVar: 0.08 });
@@ -162,6 +243,7 @@ export function buildWorld(vegDensity = 1): WorldRefs {
   const trees: THREE.Group[] = [];
 
   group.add(lotGround());
+  group.add(canField());
 
   // ---- street, sidewalk, curb, markings ----
   const roadMat = pbr(T.asphaltTexture(), { roughness: 0.88, normalStrength: 0.8, envMapIntensity: 0.5, roughBase: 0.84, roughVar: 0.18 });
@@ -225,13 +307,13 @@ export function buildWorld(vegDensity = 1): WorldRefs {
   const houseSpots: [number, number][] = [[-LOT_W, 0], [LOT_W, 0], [-LOT_W, -LOT_D], [LOT_W, -LOT_D], [-LOT_W, LOT_D], [LOT_W, LOT_D], [0, -LOT_D - 6], [-LOT_W * 2, 0], [LOT_W * 2, 0], [-LOT_W, -LOT_D * 2], [LOT_W, -LOT_D * 2]];
   for (const [hx, hz] of houseSpots) {
     const h = house(rng, LOT_W * 0.55, 9, rng.range(4.4, 6.2), sidings[Math.floor(rng.next() * sidings.length)], roofT, nightWindows);
-    h.position.set(hx, 0, hz);
+    h.position.set(hx, fieldHeight(hx, hz) * 0.55, hz); // settle them into the cans rather than floating over them
     if (hz > 0) h.rotation.y = Math.PI;
     const pl = (h.userData as { porchLight?: THREE.PointLight }).porchLight;
     if (pl) porchLights.push(pl);
     group.add(h);
     const ao = aoDecal(7, 0.45, 1.5);
-    ao.position.set(hx, 0.012, hz);
+    ao.position.set(hx, fieldHeight(hx, hz) * 0.55 + 0.012, hz);
     group.add(ao);
   }
 
@@ -241,7 +323,7 @@ export function buildWorld(vegDensity = 1): WorldRefs {
     const t = tree(rng, kinds[Math.floor(rng.next() * 3)]);
     let x = rng.range(-78, 78), z = rng.range(-64, 64);
     if (Math.abs(x) < LOT_W / 2 + 3 && Math.abs(z) < LOT_D / 2 + 3) x += (x > 0 ? 1 : -1) * (LOT_W / 2 + 6);
-    t.position.set(x, 0, z);
+    t.position.set(x, fieldHeight(x, z) - 0.15, z); // trunks disappear into the plain, crowns poke over it
     t.scale.setScalar(rng.range(0.8, 1.45));
     t.rotation.y = rng.next() * 6.28;
     group.add(t); trees.push(t);
@@ -250,13 +332,16 @@ export function buildWorld(vegDensity = 1): WorldRefs {
   for (let i = 0; i < 55 * vegDensity; i++) {
     let x = rng.range(-64, 64), z = rng.range(-56, 56);
     if (Math.abs(x) < LOT_W / 2 && Math.abs(z) < LOT_D / 2) continue;
+    if (fieldCoverage(x, z) > 0.25) continue; // no shrubs growing out of a can dump
     const b = mesh(new THREE.IcosahedronGeometry(rng.range(0.32, 0.85), 0), bushMat, x, 0.28, z);
     b.scale.y = 0.72; group.add(b);
   }
   // scattered stones + weeds + fallen cans-as-litter are avoided (all cans live in the pile)
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8d8f92, roughness: 0.85, flatShading: true });
   for (let i = 0; i < 26; i++) {
-    const st = mesh(new THREE.DodecahedronGeometry(rng.range(0.08, 0.2), 0), stoneMat, rng.range(-22, 22), 0.05, rng.range(-20, 22), true, true);
+    const sx2 = rng.range(-22, 22), sz2 = rng.range(-20, 22);
+    if (fieldCoverage(sx2, sz2) > 0.2) continue;
+    const st = mesh(new THREE.DodecahedronGeometry(rng.range(0.08, 0.2), 0), stoneMat, sx2, 0.05, sz2, true, true);
     st.scale.y = 0.6; group.add(st);
   }
 
@@ -292,73 +377,160 @@ export function buildWorld(vegDensity = 1): WorldRefs {
   group.add(hydrant);
 
   // ================= PLAYER SHED (4×5×3, open front, never upgraded) =================
+  // Painted like the agricultural sheds these yards actually use: oxide-red barn boards, pale
+  // trim boards at every corner and opening, a gabled shingle roof with a real overhang, and a
+  // pair of cross-braced plank doors strapped open against the wall.
   const shed = new THREE.Group();
   const shedW = SHED.w, shedD = SHED.d, shedH = SHED.h;
   const shedZ = SHED.z;
-  const wood = pbr(T.woodTexture('#7a5c3e', 6), { roughness: 0.9, normalStrength: 1.5, envMapIntensity: 0.45 });
-  const floorMat = pbr(T.concreteTexture(), { roughness: 0.96, normalStrength: 1.1, roughBase: 0.9, roughVar: 0.18 });
+  const frontZ = shedZ + shedD / 2;          // z = -8.5, the open front
+  const backZ = shedZ - shedD / 2;           // z = -13.5
+  const barn = pbr(T.barnSidingTexture('#9e3a2b'), { roughness: 0.78, normalStrength: 1.7, envMapIntensity: 0.85, roughBase: 0.76, roughVar: 0.26, tint: 0xffd9cb });
+  const trim = pbr(T.woodTexture('#efe9dc', 3), { roughness: 0.66, normalStrength: 1.1, envMapIntensity: 0.7 });
+  const darkTrim = pbr(T.woodTexture('#3b2f26', 3), { roughness: 0.8, normalStrength: 1.4 });
+  const inner = pbr(T.woodTexture('#a07a4e', 12), { roughness: 0.92, normalStrength: 1.7 });
+  const floorMat = pbr(T.woodTexture('#8a6a48', 9), { roughness: 0.92, normalStrength: 1.5, envMapIntensity: 0.35 });
   wetMaterials.push(floorMat);
-  const floor = mesh(new THREE.BoxGeometry(shedW, 0.14, shedD), floorMat, 0, 0.07, shedZ, false, true);
+
+  // stone footing the barn is raised on
+  const footing = pbr(T.concreteTexture(), { roughness: 0.97, normalStrength: 1.4, roughBase: 0.92, roughVar: 0.15 });
+  shed.add(mesh(new THREE.BoxGeometry(shedW + 0.36, 0.24, shedD + 0.36), footing, 0, 0.12, shedZ, false, true));
+  // plank floor
+  const floor = mesh(new THREE.BoxGeometry(shedW, 0.12, shedD), floorMat, 0, 0.3, shedZ, false, true);
   shed.add(floor);
-  // oil stains on the shed floor
-  for (let i = 0; i < 5; i++) {
-    const st = new THREE.Mesh(new THREE.CircleGeometry(rng.range(0.2, 0.5), 12), new THREE.MeshStandardMaterial({ color: 0x2b2b28, roughness: 0.45, metalness: 0.1, transparent: true, opacity: 0.6 }));
-    st.rotation.x = -Math.PI / 2; st.position.set(rng.range(-1.5, 1.5), 0.145, shedZ + rng.range(-2, 2)); shed.add(st);
+  // worn grain + a few dark scuffs on the boards
+  for (let i = 0; i < 6; i++) {
+    const st = new THREE.Mesh(new THREE.CircleGeometry(rng.range(0.18, 0.46), 12), new THREE.MeshStandardMaterial({ color: 0x2b2b28, roughness: 0.45, metalness: 0.1, transparent: true, opacity: 0.5 }));
+    st.rotation.x = -Math.PI / 2; st.position.set(rng.range(-1.5, 1.5), 0.368, shedZ + rng.range(-2, 2)); shed.add(st);
   }
-  shed.add(mesh(new THREE.BoxGeometry(shedW, shedH, 0.12), wood, 0, shedH / 2, shedZ - shedD / 2));
-  for (const side of [-1, 1]) shed.add(mesh(new THREE.BoxGeometry(0.12, shedH, shedD), wood, side * shedW / 2, shedH / 2, shedZ));
-  // interior plank lining for warmth
-  const inner = pbr(T.woodTexture('#93714c', 10), { roughness: 0.92, normalStrength: 1.7 });
-  shed.add(mesh(new THREE.BoxGeometry(shedW - 0.02, shedH - 0.05, 0.04), inner, 0, shedH / 2, shedZ - shedD / 2 + 0.09, false, true));
-  for (const side of [-1, 1]) shed.add(mesh(new THREE.BoxGeometry(0.04, shedH - 0.05, shedD - 0.1), inner, side * (shedW / 2 - 0.09), shedH / 2, shedZ, false, true));
 
-  // corrugated gable roof with ridge cap + fascia
-  const roofM = pbr(T.corrugatedTexture(), { roughness: 0.46, metalness: 0.62, normalStrength: 1.4, envMapIntensity: 0.9, roughBase: 0.45, roughVar: 0.4 });
+  // walls: barn boards outside, wider planks inside, with the front left open
+  shed.add(mesh(new THREE.BoxGeometry(shedW, shedH, 0.14), barn, 0, shedH / 2 + 0.24, backZ));
+  for (const side of [-1, 1]) shed.add(mesh(new THREE.BoxGeometry(0.14, shedH, shedD), barn, side * shedW / 2, shedH / 2 + 0.24, shedZ));
+  shed.add(mesh(new THREE.BoxGeometry(shedW - 0.02, shedH - 0.05, 0.04), inner, 0, shedH / 2 + 0.24, backZ + 0.1, false, true));
+  for (const side of [-1, 1]) shed.add(mesh(new THREE.BoxGeometry(0.04, shedH - 0.05, shedD - 0.1), inner, side * (shedW / 2 - 0.1), shedH / 2 + 0.24, shedZ, false, true));
+  // pale trim boards: corner casings + a water table at the base
+  for (const sx of [-1, 1]) {
+    shed.add(mesh(new THREE.BoxGeometry(0.18, shedH + 0.1, 0.2), trim, sx * (shedW / 2 - 0.02), shedH / 2 + 0.24, backZ + 0.06, true, true));
+    for (const sz of [-1, 1]) shed.add(mesh(new THREE.BoxGeometry(0.2, shedH + 0.1, 0.18), trim, sx * (shedW / 2 - 0.02), shedH / 2 + 0.24, shedZ + sz * (shedD / 2 - 0.4), true, true));
+    shed.add(mesh(new THREE.BoxGeometry(0.24, 0.2, shedD + 0.3), trim, sx * (shedW / 2 + 0.02), 0.34, shedZ, true, true)); // water table
+  }
+
+  // gabled shingle roof with a deep overhang, ridge cap and board fascia
+  const roofM = pbr(T.roofTexture(), { roughness: 0.86, normalStrength: 1.8, envMapIntensity: 0.8, roughBase: 0.84, roughVar: 0.24, tint: 0xc3b6ae });
   wetMaterials.push(roofM);
+  const roofH = 1.25, eaveY = shedH + 0.24;
+  const slope = Math.hypot(shedW / 2 + 0.62, roofH);
   for (const side of [-1, 1]) {
-    const panel = mesh(new THREE.BoxGeometry(shedW / 2 + 0.5, 0.07, shedD + 0.7), roofM, side * shedW / 4, shedH + 0.5, shedZ);
-    panel.rotation.z = -side * 0.30; shed.add(panel);
+    const panel = mesh(new THREE.BoxGeometry(slope, 0.09, shedD + 1.25), roofM, side * (shedW / 4 + 0.14), eaveY + roofH / 2 - 0.04, shedZ);
+    panel.rotation.z = side * Math.atan2(roofH, shedW / 2 + 0.62) * -1;
+    shed.add(panel);
+    // board-cut soffit under the eaves
+    shed.add(mesh(new THREE.BoxGeometry(slope * 0.5, 0.05, shedD + 1.1), inner, side * (shedW / 4 + 0.05), eaveY - 0.07, shedZ, false, true));
   }
-  shed.add(mesh(new THREE.BoxGeometry(0.2, 0.1, shedD + 0.7), roofM, 0, shedH + 0.95, shedZ));
-  for (const side of [-1, 1]) shed.add(mesh(new THREE.BoxGeometry(0.06, 0.2, shedD + 0.7), pbr(T.woodTexture('#5a4030', 2), { roughness: 0.8 }), side * (shedW / 2 + 0.5), shedH + 0.34, shedZ));
-  // rafters
-  for (let z = -shedD / 2 + 0.3; z < shedD / 2; z += 0.9) {
-    shed.add(mesh(new THREE.BoxGeometry(shedW - 0.1, 0.1, 0.1), wood, 0, shedH - 0.12, shedZ + z));
+  shed.add(mesh(new THREE.BoxGeometry(0.26, 0.14, shedD + 1.3), darkTrim, 0, eaveY + roofH + 0.02, shedZ)); // ridge
+  for (const side of [-1, 1]) shed.add(mesh(new THREE.BoxGeometry(0.07, 0.22, shedD + 1.25), trim, side * (shedW / 2 + 0.55), eaveY + roofH * (0.5 - 0.5) - 0.02, shedZ, false, false)); // verge boards
+  // gable ends closed in above the walls, barn boards set in a trim frame
+  for (const gz of [backZ - 0.02, frontZ + 0.02]) {
+    const gShape = new THREE.Shape();
+    gShape.moveTo(-shedW / 2, 0); gShape.lineTo(shedW / 2, 0); gShape.lineTo(0, roofH + 0.05); gShape.closePath();
+    const gm = mesh(new THREE.ExtrudeGeometry(gShape, { depth: 0.1, bevelEnabled: false }), gz < 0 ? barn : inner, 0, eaveY, gz - 0.05);
+    shed.add(gm);
   }
-  // gable ends above the walls
-  for (const side of [-1, 1]) {
-    const g2 = mesh(new THREE.BoxGeometry(0.1, 1.0, shedD * 0.5), wood, side * shedW / 2, shedH + 0.3, shedZ);
-    g2.rotation.x = 0; shed.add(g2);
+  // rafters visible under the roof from the doorway
+  for (let z = -shedD / 2 + 0.35; z < shedD / 2; z += 0.85) {
+    shed.add(mesh(new THREE.BoxGeometry(shedW - 0.1, 0.11, 0.11), darkTrim, 0, eaveY - 0.14, shedZ + z, false, false));
+  }
+  shed.add(mesh(new THREE.BoxGeometry(shedW - 0.05, 0.13, 0.13), darkTrim, 0, eaveY - 0.14, shedZ, false, false)); // ridge purlin
+
+  // ---- the opening: jamb + header trim, then two doors strapped wide open ----
+  const doorW = 1.5;
+  shed.add(mesh(new THREE.BoxGeometry(doorW * 2 + 0.4, 0.2, 0.26), trim, 0, 2.52, frontZ + 0.03));   // header
+  for (const sx of [-1, 1]) shed.add(mesh(new THREE.BoxGeometry(0.22, 2.3, 0.26), trim, sx * (doorW + 0.11), 1.4, frontZ + 0.03)); // jambs
+  shed.add(mesh(new THREE.BoxGeometry(doorW * 2 + 0.5, 0.07, 0.3), darkTrim, 0, 0.36, frontZ + 0.05, false, true)); // threshold
+  const doorMat = pbr(T.woodTexture('#6f5a44', 4), { roughness: 0.9, normalStrength: 1.8, envMapIntensity: 0.4 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e2124, roughness: 0.55, metalness: 0.7 });
+  for (const sx of [-1, 1]) {
+    const door = new THREE.Group();
+    door.add(mesh(new THREE.BoxGeometry(doorW, 2.2, 0.07), doorMat, sx * doorW / 2, 1.1, 0));
+    // boards laid across the door
+    for (let i = 1; i < 4; i++) door.add(mesh(new THREE.BoxGeometry(0.03, 2.16, 0.02), darkTrim, sx * (i * doorW / 4), 1.1, 0.04, false, false));
+    door.add(mesh(new THREE.BoxGeometry(doorW * 0.9, 0.05, 0.02), darkTrim, sx * doorW / 2, 0.1, 0.04, false, false));
+    door.add(mesh(new THREE.BoxGeometry(doorW * 0.9, 0.05, 0.02), darkTrim, sx * doorW / 2, 2.1, 0.04, false, false));
+    const brace = mesh(new THREE.BoxGeometry(1.9, 0.09, 0.025), darkTrim, sx * doorW / 2, 1.1, 0.045, false, false);
+    brace.rotation.z = sx * 0.62; door.add(brace); // diagonal brace
+    // strap hinges
+    for (const hy of [0.45, 1.75]) door.add(mesh(new THREE.BoxGeometry(doorW * 0.85, 0.07, 0.05), ironMat, sx * doorW * 0.42, hy, 0.05, false, false));
+    door.children[door.children.length - 1].rotation.z = sx * 0.05;
+    // hinge hardware into the jamb
+    const pivot = new THREE.Object3D();
+    pivot.position.set(sx * (doorW + 0.02), 0, frontZ + 0.1);
+    pivot.rotation.y = -sx * (Math.PI / 2 + 0.18);    // swung out flat, clear of the opening
+    pivot.add(door);
+    shed.add(pivot);
+    // door stop + hook so it stays open
+    shed.add(mesh(new THREE.BoxGeometry(0.07, 0.1, 0.16), ironMat, sx * (doorW + 0.2), 1.15, frontZ - 0.12, false, false));
   }
 
-  // workshop light (pendant, no cube shadow — blob artefacts + 6 renders)
-  const workshopLight = new THREE.PointLight(0xffdca8, 16, 12, 1.6);
-  workshopLight.position.set(0, 2.55, shedZ + 0.4);
+  // side windows: cased openings with warm glass that lights up after dark
+  const winMat = new THREE.MeshStandardMaterial({ color: 0x1d2733, roughness: 0.14, metalness: 0.15, emissive: new THREE.Color(0xffd9a0), emissiveIntensity: 0, envMapIntensity: 0.9 });
+  nightWindows.push(winMat);
+  for (const side of [-1, 1]) {
+    const wx = side * (shedW / 2 + 0.01);
+    shed.add(mesh(new THREE.BoxGeometry(0.06, 1.06, 0.9), winMat, wx, 1.72, shedZ - 0.6, false, false));
+    shed.add(mesh(new THREE.BoxGeometry(0.1, 1.22, 0.14), trim, wx, 1.72, shedZ - 0.6 - 0.52, false, false));
+    shed.add(mesh(new THREE.BoxGeometry(0.1, 1.22, 0.14), trim, wx, 1.72, shedZ - 0.6 + 0.52, false, false));
+    shed.add(mesh(new THREE.BoxGeometry(0.1, 0.14, 1.18), trim, wx, 1.72 + 0.6, shedZ - 0.6, false, false));
+    shed.add(mesh(new THREE.BoxGeometry(0.12, 0.12, 1.2), trim, wx, 1.06, shedZ - 0.6, false, true)); // sill
+    shed.add(mesh(new THREE.BoxGeometry(0.04, 1.0, 0.05), trim, wx + side * 0.03, 1.72, shedZ - 0.6, false, false)); // muntin
+  }
+
+  // ---- lighting: a gooseneck lantern over the door + the workshop pendant ----
+  const workshopLight = new THREE.PointLight(0xffdca8, 20, 13, 1.6);
+  workshopLight.position.set(0, 2.5, shedZ + 0.3);
   shed.add(workshopLight);
-  shed.add(mesh(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff4d8 }), workshopLight.position.x, workshopLight.position.y, workshopLight.position.z, false, false));
-  shed.add(mesh(new THREE.ConeGeometry(0.16, 0.12, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x33383c, roughness: 0.5, metalness: 0.6, side: THREE.DoubleSide }), 0, 2.66, shedZ + 0.4, false, false));
-  shed.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.55, 6), new THREE.MeshBasicMaterial({ color: 0x101010 }), 0, 2.9, shedZ + 0.4, false, false));
+  // daylight pushing into the shed through the open front — without it every interior surface
+  // including the red press reads as flat black against the bright yard
+  const daySpill = new THREE.PointLight(0xcfe2f4, 9, 9, 1.5);
+  daySpill.position.set(0, 2.05, frontZ - 1.1);
+  shed.add(daySpill);
+  const daySpill2 = new THREE.PointLight(0xcfe2f4, 5, 7, 1.6);
+  daySpill2.position.set(0, 1.4, frontZ - 2.6);
+  shed.add(daySpill2);
+  shed.add(mesh(new THREE.SphereGeometry(0.045, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffc476 }), workshopLight.position.x, workshopLight.position.y, workshopLight.position.z, false, false));
+  shed.add(mesh(new THREE.ConeGeometry(0.22, 0.16, 14, 1, true), new THREE.MeshStandardMaterial({ color: 0x2e3236, roughness: 0.5, metalness: 0.6, side: THREE.DoubleSide }), workshopLight.position.x, workshopLight.position.y + 0.11, workshopLight.position.z, false, false));
+  shed.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 6), new THREE.MeshBasicMaterial({ color: 0x101010 }), workshopLight.position.x, workshopLight.position.y + 0.42, workshopLight.position.z, false, false));
+  const lantern = new THREE.PointLight(0xffcf94, 0, 13, 1.7);
+  const arm = new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.45, metalness: 0.75 });
+  shed.add(mesh(new THREE.BoxGeometry(0.055, 0.055, 0.5), arm, 0, 2.62, frontZ + 0.26, false, false));
+  shed.add(mesh(new THREE.BoxGeometry(0.055, 0.34, 0.055), arm, 0, 2.46, frontZ + 0.48, false, false));
+  const lampGlobe = mesh(new THREE.SphereGeometry(0.085, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffe9c4 }), 0, 2.28, frontZ + 0.48, false, false);
+  shed.add(lampGlobe);
+  shed.add(mesh(new THREE.ConeGeometry(0.12, 0.09, 12, 1, true), arm, 0, 2.38, frontZ + 0.48, false, false));
+  lantern.position.copy(lampGlobe.position);
+  shed.add(lantern);
+  porchLights.push(lantern);
+  // red mat at the threshold
+  shed.add(mesh(new THREE.BoxGeometry(1.9, 0.03, 0.9), pbr(T.woodTexture('#8e2f2a', 6), { roughness: 0.97, normalStrength: 2.2 }), 0, 0.375, frontZ + 0.62, false, true));
 
-  // Studio Javid sign — physical plaque above the crusher (exact: javiiid.ir)
+  // Studio Javid sign — physical plaque over the doorway, facing the yard (exact: javiiid.ir)
   const frame = pbr(T.woodTexture('#3a2a1c', 2), { roughness: 0.85, normalStrength: 1.8 });
   const signTex = T.studioSignTexture();
   const sign = new THREE.Mesh(
     new THREE.BoxGeometry(2.0, 1.05, 0.06),
     [frame, frame, frame, frame, pbr(signTex, { roughness: 0.42, metalness: 0.25, envMapIntensity: 1.2 }), frame],
   );
-  sign.position.set(0, 2.45, shedZ - shedD / 2 + 0.16);
+  sign.position.set(0, 2.45, frontZ - 0.12);   // hung on the inside face of the front gable
   sign.castShadow = true; shed.add(sign);
-  // plaque frame + screws
-  shed.add(mesh(new THREE.BoxGeometry(2.16, 1.2, 0.04), pbr(T.woodTexture('#d4af37', 2), { roughness: 0.35, metalness: 0.8, envMapIntensity: 1.6 }), 0, 2.45, shedZ - shedD / 2 + 0.13, false, false));
+  shed.add(mesh(new THREE.BoxGeometry(2.16, 1.2, 0.04), pbr(T.woodTexture('#d4af37', 2), { roughness: 0.35, metalness: 0.8, envMapIntensity: 1.6 }), 0, 2.45, frontZ - 0.15, false, false));
   const screwM = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.3, metalness: 0.95 });
   for (const [sx, sy] of [[-0.92, 0.44], [0.92, 0.44], [-0.92, -0.44], [0.92, -0.44]] as const) {
     const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.03, 8), screwM);
-    screw.rotation.x = Math.PI / 2; screw.position.set(sx, 2.45 + sy, shedZ - shedD / 2 + 0.2); shed.add(screw);
+    screw.rotation.x = Math.PI / 2; screw.position.set(sx, 2.45 + sy, frontZ - 0.08); shed.add(screw);
   }
-  // downlight on the sign
   const signSpot = new THREE.SpotLight(0xffe2b0, 0, 4.5, 0.6, 0.5, 1.4);
-  signSpot.position.set(0, 2.55, shedZ - shedD / 2 + 1.0);
-  signSpot.target.position.set(0, 2.45, shedZ - shedD / 2 + 0.16);
+  signSpot.position.set(0, 2.6, frontZ + 0.5);
+  signSpot.target.position.set(0, 2.45, frontZ - 0.12);
   shed.add(signSpot); shed.add(signSpot.target);
   (shed.userData as { signSpot?: THREE.SpotLight }).signSpot = signSpot;
 
@@ -369,7 +541,7 @@ export function buildWorld(vegDensity = 1): WorldRefs {
   const vacuumAnchor = new THREE.Object3D(); vacuumAnchor.position.set(-1.45, 0.14, shedZ - 1.5); shed.add(vacuumAnchor);
   const conveyorAnchor = new THREE.Object3D(); conveyorAnchor.position.set(1.42, 0.14, shedZ); shed.add(conveyorAnchor);
 
-  // shop board beside the entrance
+  // shop board beside the entrance, propped against the door casing
   const boardTex = T.shopBoardTexture();
   const board = new THREE.Mesh(
     new THREE.BoxGeometry(0.95, 1.2, 0.07),
@@ -378,17 +550,50 @@ export function buildWorld(vegDensity = 1): WorldRefs {
   board.position.set(2.75, 1.55, shedZ + 2.7);
   board.rotation.y = -0.55; board.castShadow = true; shed.add(board);
   shed.add(mesh(new THREE.BoxGeometry(0.09, 1.0, 0.09), frame, 2.75, 0.55, shedZ + 2.7));
-  // little shelf with marker + chalk on the board
   shed.add(mesh(new THREE.BoxGeometry(0.5, 0.05, 0.16), frame, 2.66, 0.96, shedZ + 2.62));
 
-  // shed clutter (scenery only, not usable equipment)
-  shed.add(mesh(new THREE.BoxGeometry(1.2, 0.08, 0.7), wood, -1.3, 0.85, shedZ + 1.7));
-  for (const [lx, lz] of [[-1.85, 1.45], [-0.75, 1.45], [-1.85, 1.95], [-0.75, 1.95]] as const) shed.add(mesh(new THREE.BoxGeometry(0.08, 0.85, 0.08), wood, lx, 0.42, shedZ + lz - 0.2));
-  shed.add(mesh(new THREE.BoxGeometry(0.42, 0.2, 0.24), new THREE.MeshStandardMaterial({ color: 0xb03a2e, roughness: 0.5, metalness: 0.3 }), -1.35, 1.0, shedZ + 1.55));
-  shed.add(mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.3, 12), new THREE.MeshStandardMaterial({ color: 0x3a5a86, roughness: 0.6 }), 1.6, 0.15, shedZ + 2.1));
-  // pallet leaning on the wall
-  const pallet = mesh(new THREE.BoxGeometry(1.1, 0.12, 0.8), pbr(T.woodTexture('#8a6a48', 4), { roughness: 0.92 }), -1.85, 0.06, shedZ + 0.2);
+  // ---- interior: shelving, crates and the clutter of a working shed ---------
+  const shelfMat = pbr(T.woodTexture('#8a6a48', 5), { roughness: 0.92, normalStrength: 1.5 });
+  for (const sx of [-1, 1]) {
+    const unit = new THREE.Group();
+    unit.add(mesh(new THREE.BoxGeometry(0.34, 0.06, 1.7), shelfMat, 0, 1.35, 0));
+    unit.add(mesh(new THREE.BoxGeometry(0.34, 0.06, 1.7), shelfMat, 0, 0.82, 0));
+    unit.add(mesh(new THREE.BoxGeometry(0.06, 1.45, 1.7), shelfMat, sx * 0.02, 0.72, 0, false, false));
+    for (const [jz, hj, col] of [[-0.55, 0.16, 0xb9bdc0], [0.1, 0.2, 0x6a8f4a], [0.68, 0.15, 0xc8a24a]] as const) {
+      unit.add(mesh(new THREE.CylinderGeometry(0.075, 0.068, hj, 12), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4, metalness: 0.35 }), 0, 1.38 + hj / 2, jz));
+      unit.add(mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.02, 12), new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.6 }), 0, 1.38 + hj + 0.01, jz, false, false));
+    }
+    unit.add(mesh(new THREE.BoxGeometry(0.3, 0.26, 0.4), new THREE.MeshStandardMaterial({ color: 0xb03a2e, roughness: 0.5, metalness: 0.3 }), 0, 0.95, 0.5));
+    unit.position.set(sx * (shedW / 2 - 0.3), 0.36, shedZ - 0.9);
+    shed.add(unit);
+  }
+  // stacked crates against the back wall — the thing you fill and sell
+  for (let i = 0; i < 3; i++) {
+    const crate = new THREE.Group();
+    const cw = 0.72, ch = 0.42, cd = 0.56;
+    crate.add(mesh(new THREE.BoxGeometry(cw, ch, cd), shelfMat, 0, ch / 2, 0));
+    for (const ry of [0.1, ch - 0.1]) crate.add(mesh(new THREE.BoxGeometry(cw + 0.02, 0.05, cd + 0.02), darkTrim, 0, ry, 0, false, false));
+    crate.add(mesh(new THREE.BoxGeometry(cw + 0.03, 0.04, 0.04), darkTrim, 0, ch / 2, cd / 2, false, false));
+    crate.position.set(-0.9 + i * 0.9, 0.36, backZ + 0.55);
+    crate.rotation.y = (rng.next() - 0.5) * 0.08;
+    shed.add(crate);
+  }
+  // a broom and a shovel leaning by the door, an oil can on the bench
+  const handleMat = pbr(T.woodTexture('#9a7a58', 2), { roughness: 0.85 });
+  for (const [tx, rot] of [[1.55, 0.12], [1.72, -0.09]] as const) {
+    const stick = mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.5, 8), handleMat, tx, 1.1, frontZ - 0.55);
+    stick.rotation.x = rot; shed.add(stick);
+    const head = mesh(new THREE.BoxGeometry(0.26, 0.3, 0.03), new THREE.MeshStandardMaterial({ color: 0x8f959b, roughness: 0.45, metalness: 0.7 }), tx, 0.34, frontZ - 0.5);
+    head.rotation.x = rot; shed.add(head);
+  }
+  shed.add(mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.24, 12), new THREE.MeshStandardMaterial({ color: 0x3a5a86, roughness: 0.6 }), 1.6, 0.48, shedZ + 1.6));
+  // a pallet of bagged cans by the wall
+  const pallet = mesh(new THREE.BoxGeometry(1.1, 0.12, 0.8), shelfMat, -1.85, 0.42, shedZ + 0.2);
   shed.add(pallet);
+  for (let i = 0; i < 4; i++) {
+    const bagC = mesh(new THREE.BoxGeometry(0.5, 0.26, 0.36), new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.4, metalness: 0.05, map: T.plasticCreaseTexture() }), -1.85, 0.6 + (i % 2) * 0.28, shedZ + 0.2 - 0.2 + Math.floor(i / 2) * 0.4);
+    bagC.rotation.y = (rng.next() - 0.5) * 0.2; shed.add(bagC);
+  }
 
   // ambient occlusion where the shed meets the ground
   const shedAO = aoDecal(6.4, 0.5, 0.85); shedAO.position.set(0, 0.015, shedZ); shed.add(shedAO);

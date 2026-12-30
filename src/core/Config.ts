@@ -54,6 +54,13 @@ export const CONVEYOR_LEVELS: ConveyorLevel[] = [
   { rate: 100, cost: 50000, name: 'Connected Industrial Conveyors', nameFa: 'نوارهای نقاله صنعتی متصل' },
 ];
 
+/** Milestones the HUD bar counts toward, so progress reads as a goal instead of a percentage. */
+export const CRUSH_GOALS = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000] as const;
+/** The next milestone above `crushed`, or the final goal once everything is crushed. */
+export function nextGoal(crushed: number): number {
+  return CRUSH_GOALS.find((g) => g > crushed) ?? CRUSH_GOALS[CRUSH_GOALS.length - 1];
+}
+
 export const HOPPER_CAPACITY = 5000; // shared receiving hopper between vacuum/conveyor/crusher
 export const SAVE_INTERVAL_MS = 10_000;
 export const SAVE_SCHEMA_VERSION = 3;

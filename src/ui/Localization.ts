@@ -45,6 +45,9 @@ const STR: Record<string, { en: string; fa: string }> = {
   hudCrusherQ: { en: 'Crusher queue', fa: 'صف خردکن' },
   hudRate: { en: 'throughput', fa: 'ظرفیت' },
   hudTime: { en: 'Time', fa: 'ساعت' },
+  hudCrushed: { en: 'CANS CRUSHED', fa: 'قوطی‌های خردشده' },
+  hudNextGoal: { en: 'next goal', fa: 'هدف بعدی' },
+  hudPerHour: { en: 'coins/hr', fa: 'سکه/ساعت' },
   hudWeather: { en: 'Weather', fa: 'آب‌وهوا' },
   loading: { en: 'Loading...', fa: 'در حال بارگذاری...' },
 };

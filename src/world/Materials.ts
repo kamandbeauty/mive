@@ -125,12 +125,15 @@ export function roughnessFromAlbedo(map: THREE.Texture, base = 0.72, variance = 
 export interface PBR {
   roughness?: number; metalness?: number; normalStrength?: number; envMapIntensity?: number;
   roughBase?: number; roughVar?: number; flatShading?: boolean; emissive?: number; emissiveColor?: number;
+  /** Multiplied against the albedo map — lifts a texture that baked out too dark. */
+  tint?: number;
 }
 
 /** Standard material built from an albedo texture with derived normal + roughness maps. */
 export function pbr(map: THREE.Texture | null, opts: PBR = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     map: map ?? undefined,
+    color: new THREE.Color(opts.tint ?? 0xffffff),
     roughness: opts.roughness ?? 0.8,
     metalness: opts.metalness ?? 0,
     envMapIntensity: opts.envMapIntensity ?? 1,

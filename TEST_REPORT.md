@@ -55,7 +55,7 @@ Deterministic model of the real stage chain with greedy upgrades:
 - `npx vite build` → succeeds: `dist/` = 1 HTML + JS bundle **606 KB (160 KB gzip)** + 1 CSS + 6 Vazirmatn font files + `manifest.webmanifest` + `icon.svg` + `sw.js`.
 - No external URLs anywhere in the source: no CDN, no remote fonts, no remote audio, no analytics. Textures and audio are generated at runtime.
 
-## 4. In-browser render verification (`screenshots/`, 15 real frames, 46 tests)
+## 4. In-browser render verification (`screenshots/`, 15 real frames, 47 tests)
 Driven by `scripts/screenshot.mjs` / `scripts/reshoot.mjs` with Puppeteer + a self-contained Chromium using **ANGLE + SwiftShader software WebGL**, i.e. a real WebGL2 pipeline rather than a mock:
 
 ```
@@ -166,10 +166,34 @@ proves the shading has range. No page errors and no WebGL shader warnings means 
 27. **Near-camera particles drew as squares** — `THREE.Points` without a sprite map renders axis-aligned quads, so a leaf or dust mote a few centimetres from the lens became a floating coloured tile (clearly visible as a yellow square in the first `07-night-storm`). All point systems now use a generated soft round alpha sprite and smaller world sizes.
 28. **Golden hour was night** — `day` fell linearly with sun elevation, so at 17:38 the lot was an unlit silhouette with stars out. The curve now holds a skylight floor and the sun keeps a floor while its disc is above the horizon (and is gated off below it, so twilight shadows never come from underground).
 
+29. **The new can plain buried the workshop from the inside** — the first pass banked cans "against the shed",
+    but the bank distance was measured as the distance *outside* the shed rectangle, which is 0 for every point
+    **inside** it, so the plain filled the 4×5×3 m footprint with ~1.5 m of cans. The press disappeared and the
+    workshop floor read as a can field (visible as the white wedge through the doorway in the first `03`/`06`
+    frames). `shedSkirt` now returns 0 inside the footprint and ramps in only past 0.45 m from the skin, and a
+    test asserts `fieldHeight` < 0.05 across the footprint and along the walk corridor while still > 1 m beyond
+    the fence — the plain cannot come back inside the barn without failing the suite.
+30. **The barn doors folded into the opening** — the hinge pivots were rotated `sx * 2.15`, which for a door that
+    extends along +local-x swings it *inward and backward*, so both leaves stood across the doorway and blocked the
+    interior (the first `15` frame showed two black panels instead of a workshop). The sign is now `-sx * (π/2 + 0.18)`:
+    each leaf stands open on the outside of the front wall, clear of the casing.
+31. **The shed interior rendered as a black hole** — the only light in there was one pendant, and the sun's arc
+    reaches the barn front at ~30° grazing, so from the yard the walls, doors and the new red press were unlit
+    silhouette. Added a cool daylight spill pair just inside the opening (9 and 5 intensity, 9 m and 7 m range),
+    raised the pendant to 20, and gave `pbr()` a `tint` multiplier for the two textures that baked out too dark
+    (barn boards, shingles) instead of repainting them.
+32. **The pendant bloomed into a beach ball** — a `MeshBasicMaterial` sphere of radius 0.075 lit to near-white sits
+    straight in the bright pass, so the composite smeared it across the ceiling. Shrunk to 0.045, dimmed to
+    0xffc476 and given a wider shade cone; chromatic aberration also came down (0.012 → 0.007) because the tiled
+    can plain is full of high-contrast edges that the effect smeared into rainbow fringes.
+
 ## 6. Verified vs. NOT verified (honest limits)
 **Machine-verified:** everything in §1–§3 — conservation, economy, completion at exactly 1,000,000, restart, save integrity/migration/corruption recovery, mountain geometry, branding strings, shed/equipment footprints, scene construction, UI wiring, localization, production build.
 
-**Verified by real rendered frames (software WebGL2):** day/night, weather + rain, the shed with the Studio Javid sign, collection, shop, upgraded equipment models, pile depletion, RTL Persian UI, statistics, completion cinematic → stats card → free roam → Restart Game.
+**Verified by real rendered frames (software WebGL2):** day/night, weather + rain, the barn with the Studio Javid
+sign, the surrounding can plain (and that it stays out of the workshop), collection, shop, the red arbor press with
+its gauge/lever/hazard detail at max level, upgraded equipment models, pile depletion, the four-corner HUD in both
+languages, statistics, completion cinematic → stats card → free roam → Restart Game.
 
 **NOT verified in this sandbox — needs a real device/browser:**
 - Sustained FPS and GPU memory. There is no GPU here; frames took 7–100 s to rasterise, so `PERFORMANCE.md` budgets remain **targets, not measurements**.
