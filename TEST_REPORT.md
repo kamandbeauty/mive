@@ -52,7 +52,7 @@ Deterministic model of the real stage chain with greedy upgrades:
 
 ## 3. Type / build checks
 - `npx tsc --noEmit` → clean.
-- `npx vite build` → succeeds: `dist/` = 1 HTML + JS bundle **606 KB (160 KB gzip)** + 1 CSS + 6 Vazirmatn font files + `manifest.webmanifest` + `icon.svg` + `sw.js`.
+- `npx vite build` → succeeds: `dist/` = 1 HTML + JS bundle **665 KB (179 KB gzip)** + 1 CSS + 6 Vazirmatn font files + `manifest.webmanifest` + `icon.svg` + `sw.js`. (Grew ~58 KB over the 1.0.0 figure because the barn, the can plain and the press add procedural texture and geometry code — still no image or model files in the bundle.)
 - No external URLs anywhere in the source: no CDN, no remote fonts, no remote audio, no analytics. Textures and audio are generated at runtime.
 
 ## 4. In-browser render verification (`screenshots/`, 15 real frames, 47 tests)
