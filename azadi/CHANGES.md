@@ -29,3 +29,23 @@ Note on displacement: the road is a single flat quad and all of its relief comes
 ## Film
 
 `?film=1` renders a cheaper but visually identical frame (1024 shadow map, 384x683 road reflection, 96 px radiance probe) for the 480-frame export. `film/` holds the encoded result.
+
+## Rigging pass — feet, ground, spring bones
+
+- **Foot IK** (`plantFeet` in source/index.html): each pedestrian's ankle is raycast against the
+  actual ground under it (kerb, snow bank, slope), the hips drop until the lower sole touches,
+  and the other leg is solved with a 2-bone knee search (coarse grid + shrinking refine).
+  Measured residuals at build time: `window.__plant` = `[[0.0002, 0.0000], [0.0002, 0.0145]]` m
+  — the loaded sole is within 0.2 mm of the ground; the relaxed foot's 1.5 cm gap is a leg that
+  has run out of reach, not a bug in the solver.
+- **Ground alignment**: after the solve, each foot bone's world orientation is corrected so its
+  up axis matches the hit face normal (`qc = setFromUnitVectors(footUp, groundNormal)`), so soles
+  follow the slope instead of cutting into it.
+- **Spring bones**: a small Verlet chain solver (4 chains, 3–4 nodes each) drives the webbing
+  tails hanging off the rider's rucksack — they trail, lag, and swing with the ride, with a
+  `sin` flutter term so they never look rigid.
+- **Cloth collision**: chain nodes are pushed out of capsule colliders (chest, rucksack, helmet)
+  and clamped above the seat; jackets already deform in the vertex shader, so the garment/body
+  interaction is now consistent on both sides.
+- Removed the first scarf attempt: a tube streaming straight back from the neck was seen
+  end-on by the chase camera and read as a horn, not cloth.

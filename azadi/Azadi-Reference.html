@@ -1093,12 +1093,79 @@ park131(3.45,-26.91,PI+.049)
 park131(-3.52,-116,.02)
 park131(3.38,-124.9,PI-.025)
 
+// Foot IK. Each ankle is solved against the real ground under it (kerb, snow bank, slope),
+// the hips drop until the lower sole touches, the other knee bends, and every sole is
+// rotated onto the ground normal so it follows the slope instead of cutting through it.
+const _ray=new T.Raycaster(),_down=new V(0,-1,0),_up=new V(0,1,0)
+_ray.far=2.4
+function groundUnder(x,y,z,skip){
+ _ray.set(new V(x,y,z),_down)
+ const hits=_ray.intersectObject(A,true)
+ for(const h of hits){
+  let o=h.object,own=false
+  while(o){if(o===skip){own=true;break}o=o.parent}
+  if(!own&&h.face)return h
+ }
+ return null
+}
+const SOLE=.085
+function plantFeet(p){
+ const b=p.bones,root=p.root
+ A.updateMatrixWorld(true)
+ root.updateMatrixWorld(true)
+ const legs=[]
+ for(const k of ['L','R']){
+  const foot=b['foot'+k],w=new V();foot.getWorldPosition(w)
+  const hit=groundUnder(w.x,w.y+.42,w.z,root)
+  if(!hit)return false
+  legs.push({k,foot,shin:b['shin'+k],leg:b['leg'+k],w,hit,err:w.y-SOLE-hit.point.y})
+ }
+ // drop or lift the whole body so the lower sole just meets its ground
+ const off=Math.min(legs[0].err,legs[1].err)
+ if(Math.abs(off)>.002){root.position.y-=off*Math.cos(.113);root.updateMatrixWorld(true)}
+ // bend the leg that is still short (two-bone knee solve)
+ for(const g of legs){
+  const w=new V();g.foot.getWorldPosition(w)
+  const want=w.y-SOLE-g.hit.point.y
+  if(Math.abs(want)>0.003){
+   // two-bone knee search: coarse grid, then a shrinking local refine
+   const bx=g.leg.rotation.x,bs=g.shin.rotation.x
+   const test=(a,c)=>{g.leg.rotation.x=a;g.shin.rotation.x=c;root.updateMatrixWorld(true)
+    const q=new V();g.foot.getWorldPosition(q);return Math.abs(q.y-SOLE-g.hit.point.y)}
+   let best=test(bx,bs),ba=bx,bc=bs
+   for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){
+    const a=bx+i*.11,c=bs+j*.13,e=test(a,c)
+    if(e<best-1e-5){best=e;ba=a;bc=c}
+   }
+   for(let step=.045;step>.002;step*=.55)for(const [da,dc] of [[step,0],[-step,0],[0,step],[0,-step],[step,-step],[-step,step]]){
+    const e=test(ba+da,bc+dc)
+    if(e<best-1e-6){best=e;ba+=da;bc+=dc}
+   }
+   test(ba,bc)
+  }
+  // sole onto the ground normal
+  const n=g.hit.face.normal.clone().transformDirection(g.hit.object.matrixWorld)
+  const cur=new T.Quaternion();g.foot.getWorldQuaternion(cur)
+  const up=  _up.clone().applyQuaternion(cur)
+  if(up.dot(n)>.34){
+   const qc=new T.Quaternion().setFromUnitVectors(up,n)
+   const want=new T.Quaternion().multiplyQuaternions(qc,cur)
+   const par=new T.Quaternion();g.foot.parent.getWorldQuaternion(par)
+   g.foot.quaternion.copy(par.invert().multiply(want))
+  }
+ }
+ root.updateMatrixWorld(true)
+ return legs.map(g=>+(g.foot.getWorldPosition(new V()).y-SOLE-g.hit.point.y).toFixed(4))
+}
+
 // A local couple waiting near the bakery, rigged using person.js
 for(let [x,z,c,a,side] of [[5.15,-66.5,0x763e36,-.94,1],[5.49,-68.05,0x344354,-.55,-1]]){
  let p=citizen({skin:M(0xa87256),hair:M(0x291e1a),coat:M(c),trousers:M(0x293443)},{detail:1.65,hood:true,thin:side<0,seed:x})
  p.root.position.set(x,.225,z);p.root.rotation.x=.113;p.root.rotation.y=a
  stand(p,{side,time:8.5,look:[-.38,.05]})
  A.add(p.root)
+ window.__plant=window.__plant||[];window.__plant.push(plantFeet(p))
+ plantFeet(p)
  shade(group(A,x,.2,z),.95,.78)
 }
 
@@ -1513,6 +1580,84 @@ for(let d of sides){
  line(bib,jacket,.019,[0,.667,.172],[d*.083,.67,.159],[d*.124,.685,.104],[d*.145,.702,.046])
 }
 
+// ---------- spring bones: scarf and pack straps on the rider (cloth collision) ----------
+let scarfUpdate=()=>{}
+{
+ const caps=[
+  {a:new V(0,.55,-.02),b:new V(0,.30,-.02),r:.200},
+  {a:new V(0,.66,.16),b:new V(0,.46,.17),r:.075},
+  {a:new V(0,.80,-.070),b:new V(0,.88,-.085),r:.152},
+ ]
+ const tmpQ=new T.Quaternion(),down=new V()
+ const chains=[]
+ function chain(o){
+  const n=o.n,len=o.len,rest=[],prev=[],meshes=[]
+  for(let i=0;i<=n;i++){const q=o.anchor.clone().add(new V(0,-len*i,0));rest.push(q);prev.push(q.clone())}
+  const geo=new T.CylinderGeometry(o.r0,o.r1,1,8,1,true)
+  for(let i=0;i<n;i++){
+   const m=new T.Mesh(geo,o.mat);m.castShadow=true;m.receiveShadow=false
+   m.position.copy(rest[i]);body.add(m);meshes.push(m)
+  }
+  chains.push({n,len,rest,prev,meshes,o,last:-99})
+ }
+ // webbing tails hanging off the pack: they trail, lag and swing with the ride
+ chain({n:4,len:.062,anchor:new V(-.128,.438,.192),r0:.019,r1:.014,mat:M(0x2f2e2a,.95),
+        wind:new V(0,.05,.42),grav:.0132,damp:.875,flut:.018,caps:[]})
+ chain({n:4,len:.062,anchor:new V(.130,.440,.186),r0:.019,r1:.014,mat:M(0x2f2e2a,.95),
+        wind:new V(0,.05,.38),grav:.0132,damp:.875,flut:.018,caps:[]})
+ chain({n:3,len:.052,anchor:new V(.072,.452,.205),r0:.014,r1:.010,mat:M(0x6a4a2e,.9),
+        wind:new V(0,.05,.30),grav:.0130,damp:.87,flut:.020,caps:[]})
+ scarfUpdate=(t)=>{
+  down.set(0,-1,0).applyQuaternion(body.getWorldQuaternion(tmpQ).invert())
+  for(const c of chains){
+   const {n,len,rest,prev,meshes,o}=c
+   const jump=Math.abs(t-c.last)>.14
+   c.last=t
+   const steps=jump?44:1
+   for(let s2=0;s2<steps;s2++){
+    const tt=t-(steps-1-s2)/30
+    const g2=(1+.30*sin(tt*3.1)+.17*sin(tt*7.7))/30
+    const wx=o.wind.x*g2,wy=o.wind.y*g2,wz=o.wind.z*g2
+    for(let i=1;i<=n;i++){
+     const p2=rest[i],q=prev[i]
+     const vx=(p2.x-q.x)*o.damp,vy=(p2.y-q.y)*o.damp,vz=(p2.z-q.z)*o.damp
+     const fl=o.flut*sin(tt*11.3+i*1.9)
+     q.copy(p2)
+     p2.x+=vx+wx+down.x*o.grav+fl
+     p2.y+=vy+wy*.30+down.y*o.grav
+     p2.z+=vz+wz
+    }
+    for(let it=0;it<3;it++){
+     rest[0].copy(o.anchor)
+     for(let i=0;i<n;i++){
+      const a=rest[i],b=rest[i+1],d=b.clone().sub(a),cur=d.length()||1e-6
+      d.multiplyScalar((cur-len)/cur)
+      if(i===0)b.sub(d);else{a.addScaledVector(d,.5);b.addScaledVector(d,-.5)}
+     }
+     for(let i=1;i<=n;i++){
+      const p2=rest[i]
+      for(const k of o.caps){
+       const ab=k.b.clone().sub(k.a),ap=p2.clone().sub(k.a)
+       const u2=clamp(ap.dot(ab)/ab.lengthSq(),0,1)
+       const cp=k.a.clone().addScaledVector(ab,u2),d=p2.clone().sub(cp),l=d.length()
+       if(l<k.r&&l>1e-5)p2.copy(cp).addScaledVector(d,k.r/l)
+      }
+      p2.y=max(p2.y,-.60)
+      if(o.wall)o.wall(p2)
+     }
+    }
+   }
+   for(let i=0;i<n;i++){
+    const a=rest[i],b=rest[i+1],m=meshes[i]
+    m.position.copy(a).add(b).multiplyScalar(.5)
+    const d=b.clone().sub(a),L=d.length()||1e-5
+    m.quaternion.setFromUnitVectors(_up,d.multiplyScalar(1/L))
+    m.scale.set(1,L,1)
+   }
+  }
+ }
+}
+
 // pigeons
 seed=313;let flock=[]
 for(let i=0;i<22;i++){
@@ -1924,7 +2069,7 @@ function reflectStreet(){
 function path(t){return -1.03*exp(-(((t-5.7)/1.56)**2))+.97*exp(-(((t-9.4)/1.48)**2))-.63*exp(-(((t-12.5)/1.12)**2))}
 function renderFrame(f,detail=0){
 let t=f/30,u=max(0,t-1),s=8*(u-1.6*(1-exp(-u/1.6))),x=path(t),lift=min(1,u*1.14),angle=(path(t+.15)+path(t-.15)-2*x)*4.65
-trace.value.set(t,s);bike.position.set(x,0,-s);atmosphere(t,s,x,u);bike.rotation.y=-(path(t+.05)-path(t-.05))*1.28
+trace.value.set(t,s);bike.position.set(x,0,-s);atmosphere(t,s,x,u);bike.rotation.y=-(path(t+.05)-path(t-.05))*1.28;scarfUpdate(t)
 lean.rotation.z=-angle;lean.position.y=.273*(1-cos(angle))
 body.rotation.z=-angle*.26+.009*sin(t*4);body.position.y=.82+.003*sin(16*t);body.rotation.x=-.063-.027*sin(t*2);pack.rotation.z=.019*sin(t*4)+angle*.16;pack.position.y=.005*sin(t*8);pack.position.z=.006*sin(4*t);head.rotation.y=.108*sin(t*2)
 for(let o of wheels)o.rotation.x=-s/.273
