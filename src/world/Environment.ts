@@ -191,8 +191,8 @@ export class Weather {
     const lp = new Float32Array(320 * 3);
     for (let i = 0; i < 320; i++) { lp[i * 3] = this.rng.range(-30, 30); lp[i * 3 + 1] = this.rng.range(0.2, 5); lp[i * 3 + 2] = this.rng.range(-30, 30); }
     leafGeo.setAttribute('position', new THREE.BufferAttribute(lp, 3));
-    this.leaves = new THREE.Points(leafGeo, new THREE.PointsMaterial({ color: 0xb56a2a, size: 0.1, transparent: true,
-      opacity: 0.85, depthWrite: false, map: T.softDot(0.2, 0.45, 32) }));
+    this.leaves = new THREE.Points(leafGeo, new THREE.PointsMaterial({ color: 0xb56a2a, size: 0.05, transparent: true,
+      opacity: 0.8, depthWrite: false, map: T.softDot(0.2, 0.45, 32) }));
     this.leaves.visible = false;
     scene.add(this.leaves);
 
@@ -315,8 +315,8 @@ export class DustParticles {
       pos[i * 3] = rng.range(-1.9, 1.9); pos[i * 3 + 1] = rng.range(0.25, 2.7); pos[i * 3 + 2] = rng.range(-13.4, -8.6);
     }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xfff0cf, size: 0.03, transparent: true,
-      opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, map: T.softDot(0.0, 0.4, 32) }));
+    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xfff0cf, size: 0.018, transparent: true,
+      opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending, map: T.softDot(0.0, 0.4, 32) }));
     scene.add(this.points);
   }
   update(dt: number, daylight: number): void {

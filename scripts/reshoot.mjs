@@ -75,7 +75,11 @@ await qa(() => { const g = window.__omc; g.qa.setTime(0.92); g.qa.setWeather('st
 await shot('07-night-storm', 3000);
 
 // golden hour across the lot
-await qa(() => { const g = window.__omc; g.qa.setTime(0.735); g.qa.setWeather('partly'); g.qa.teleport(9.4, 8.5); g.player.yaw = 0.5; g.player.pitch = 0.1; });
+// Sun sets toward -x, so the plate is shot from the -x side at ~50 degrees off the sun: the pile's
+// visible face catches the low light instead of silhouetting, and the warm sky still fills the frame.
+// Time 0.72 puts the disc ~7 degrees up: warm enough to read as golden hour, still bright
+// enough that the pile is not a silhouette (0.735 was).
+await qa(() => { const g = window.__omc; g.qa.setTime(0.72); g.qa.setWeather('partly'); g.qa.teleport(-6.5, 14.5); g.player.yaw = -0.4; g.player.pitch = 0.09; });
 await shot('08-golden-hour', 2500);
 
 // 45% depleted pile

@@ -10,10 +10,10 @@ Date: 2026-12-29 · Environment: Node v22.22.3, npm 10.9.8, Debian 12 sandbox (*
 ✓ src/tests/render.test.ts          (8 tests)   ← render pipeline
 ✓ src/tests/fullPlaythrough.test.ts (6 tests)
 ✓ src/tests/scene.test.ts           (7 tests)
-✓ src/tests/branding.test.ts        (4 tests)
+✓ src/tests/branding.test.ts        (6 tests)   ← + localization integrity
 
 Test Files  6 passed (6)
-     Tests  44 passed (44)
+     Tests  46 passed (46)
 ```
 Run against the current tree; `npm test` needs no GPU, no browser and no network.
 
@@ -34,6 +34,7 @@ Run against the current tree; `npm test` needs no GPU, no browser and no network
 | Fixed geometry | Shed 4×5×3 m and lot 20×30 m are asserted constants; at **max** crusher level the machine's bounding box still sits below the sign and inside the shed; every conveyor level stays within the shed depth (never pokes through a wall) |
 | Permitted equipment | Only `Hands`, `Crusher`, `VacuumUnit`, `Conveyor` exist as buildable equipment classes |
 | No per-can objects | 1,000,000 cans are drawn by **2 InstancedMeshes inside a <10-object group**; the instanced count shrinks 24k → 0 as cans are crushed |
+| Localization integrity | All 31 equipment level rows carry a distinct Persian name (`nameFa`), every `STR` key resolves to a non-empty Persian string, and `num(1000000,'fa')` contains no ASCII digit or comma (`۱٬۰۰۰٬۰۰۰`) |
 | UI wiring | Menu buttons dispatch real handlers; HUD value/percentage correct (950,000 / 5.00%); `dir="rtl"` + Persian digits + Persian label under `fa`; Restart button hidden before completion; no inert buttons in the menu markup |
 | Render pipeline | Derived normal/roughness maps exist, are cached by identity (same map ⇒ same object) and are tagged linear; sky palette is dark-blue zenith / pale horizon with stars at night and none at noon; the PMREM helper returns `null` instead of throwing when there is no GL context; the post chain allocates a half-float **HDR** target, survives `resize`, and its composite shader is the only tone mapper (`aces(` + `lin2srgb(` present, `THREE.ColorManagement.enabled === true`) |
 
@@ -142,6 +143,11 @@ proves the shading has range. No page errors and no WebGL shader warnings means 
 22. **"Waterfall" streaks down the flanks of the mountain** — three causes stacked on one symptom, each confirmed by re-rendering rather than guessed: (a) a 0.13 m grid over a 12 m cone terraces into contour steps, so heights are now softened over a 0.6 m neighbourhood while the carved shed rim stays sharp; (b) `PlaneGeometry`'s planar UVs compress the can texture as the pile narrows toward the crest, smearing one texture row into a metre-long ribbon — UVs are now rebuilt from accumulated **3D arc length** (~5.5 m of pile per texture tile); (c) that accumulation initially ran over the *jittered* vertices, so neighbouring columns disagreed on texel scale and the flank broke into radial fluting — it now follows the smoothed surface, and the per-vertex noise was cut from ±0.11 m to ±0.05 m. The texture itself also had to be re-cut: 6,200 cans per tile at ~6 cm each mip-averaged into flat pale plaster, so it now draws 950 cans per tile at ~0.3 m with dark gaps between them and 34% carrying a brand colour.
 23. **Pale, colourless mountain** — instance colours were lerped 45% toward silver, which flattened a million cans into one grey mass; the blend is now 20%, so the brand colours survive to the far side of the lot.
 24. **Fog ignored the weather** — the scene fog started at 30 m and its range was driven by cloud cover alone, so a clear morning still put the entire mountain inside a milky veil (this is what made the first re-shoot look like pale plaster rather than metal). Fog distance now comes from a dedicated `Weather.haze` value — clear air reaches 107 m near / 620 m far, `fog` weather collapses to 12 m / 90 m — and the ground mist plane is capped at 0.05 opacity outside of actual fog.
+
+25. **The Persian shop sold English products** — equipment names live in `Config` as single English strings, so in `fa` mode the panel was Persian chrome around English rows ("خردکن … / Industrial Crusher"), and the coin balance used `toLocaleString()` with no locale, printing ASCII `1,000,000` inside a Persian UI. Every level row now has a `nameFa`, and shop numbers/units go through `num()`/`t()`; asserted by two new tests (a missing or untranslated `nameFa` now fails the suite).
+26. **Menu plates were captured in the wrong language and from a stale camera** — the capture script trusted `document.documentElement.lang` (still `en` while the menu drew Persian), which silently swapped the 01 and 10 frames, and `qa.teleport()` moved the player without moving the camera because `frame()` skips `player.update()` while paused, so the menu backdrop showed the shed instead of the mountain. Language is now asserted from the rendered button text and the new `qa.pose()` drives both.
+27. **Near-camera particles drew as squares** — `THREE.Points` without a sprite map renders axis-aligned quads, so a leaf or dust mote a few centimetres from the lens became a floating coloured tile (clearly visible as a yellow square in the first `07-night-storm`). All point systems now use a generated soft round alpha sprite and smaller world sizes.
+28. **Golden hour was night** — `day` fell linearly with sun elevation, so at 17:38 the lot was an unlit silhouette with stars out. The curve now holds a skylight floor and the sun keeps a floor while its disc is above the horizon (and is gated off below it, so twilight shadows never come from underground).
 
 ## 6. Verified vs. NOT verified (honest limits)
 **Machine-verified:** everything in §1–§3 — conservation, economy, completion at exactly 1,000,000, restart, save integrity/migration/corruption recovery, mountain geometry, branding strings, shed/equipment footprints, scene construction, UI wiring, localization, production build.
