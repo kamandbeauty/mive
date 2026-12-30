@@ -22,7 +22,7 @@
 | 18 Completion | Final-can detection, cinematic, stats, free roam | ✅ Done |
 | 19 Restart | Post-completion button, confirm, atomic reset, archives | ✅ Done |
 | 20 Release | Build, tests, simulation, docs | ✅ Done (see TEST_REPORT.md) |
-| 21 Post-release QA | Real rendered captures (15 frames, software WebGL2), save-corruption drills, localization pass | ✅ Done |
+| 21 Post-release QA | Real rendered captures (16 frames, software WebGL2), save-corruption drills, localization pass | ✅ Done |
 
 ## Known limitations (honest)
 - True UE5-grade photorealism is not achievable in browser WebGL; visuals target high-quality stylised realism with PBR/ACES/shadows.

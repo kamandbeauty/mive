@@ -72,17 +72,23 @@ await qa(() => document.querySelector('#shop-close')?.click());
 await qa(() => { const g = window.__omc; g.qa.grantCoins(200000); g.qa.maxEquipment(); g.qa.pose(0, -9.5, 0, 0); });
 await shot('06-maxed-workshop', 2500);
 
-// 16 — the hand press worked the way the genre does it: LMB held, mouse dragged down, lever and ram
-// stopped half-way through the stroke. Standing at the bench (never enlarged shed), bag emptied into
-// the queue first so there is a real batch under the plate.
+// 16 — the hand press worked the way the genre does it: LMB held, mouse dragged down, the lever and ram
+// stopped mid-stroke with the gauge needle swept. Earlier shots in this script max everything, so the
+// staging forces crusher Lv 1 back and hides the vacuum/conveyor — this frame is about the pull, not the
+// inventory of a finished build. Camera 2.5 m from the bench at (-0.95, -9.9): 4 m from the shop board,
+// outside its 3.2 m prompt radius, so the corner prompt shows the lever instruction instead.
 await qa(() => {
   const g = window.__omc;
   g.qa.setTime(0.35); g.qa.setWeather('clear');
-  g.qa.teleport(1.05, -9.3); g.player.yaw = 0.62; g.player.pitch = -0.1;
-  g.qa.collectNow(10); g.unloadBag();
-  g.qa.pullLever(0.62, 8);
+  g.econ.s.equipment.crusher = 1; g.crusher.applyLevel(1);
+  g.econ.s.equipment.vacuum = 0; g.vacuumOn = false;
+  g.vacuum.group.visible = false; g.hands.setVacuumVisible(false);
+  g.syncEquipmentVisuals();
+  g.qa.collectNow(50); g.unloadBag();
+  g.qa.pose(-0.95, -9.9, -0.37, -0.3);
+  g.qa.pullLever(0.55, 10);
 });
-await shot('16-lever-pull', 2000);
+await shot('16-lever-pull', 1800);
 
 // night + storm after the point-light shadow fix
 await qa(() => { const g = window.__omc; g.qa.setTime(0.92); g.qa.setWeather('storm'); g.qa.teleport(6.0, 11); g.player.yaw = 0.25; g.player.pitch = 0.1; });

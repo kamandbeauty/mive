@@ -52,8 +52,9 @@ The world is built the way a yard like this actually looks: a **red barn buried 
 barn-board cladding with pale casing trim and doors stood open, one continuous **plain of cans** that banks against
 the walls and runs out under the fog to the horizon, and a **red shop/arbor press** on a steel bench (bolted
 crossbeam, sliding chrome ram, analog tonnage gauge, hazard chevrons, cans standing upright in a row). The
-first-person rig holds a black bin liner in plaid sleeves, and the HUD keeps the purse, the running count, the carry
-pills and the prompt in the four corners the genre uses. Every mesh, texture and shader here is procedural —
+first-person rig holds a black bin liner in plaid sleeves, you wade through cans instead of walking on grass, the
+hand press is worked by dragging the mouse down, and the HUD keeps the purse, the running count, the carry pills and
+the prompt in the four corners the genre uses. Every mesh, texture and shader here is procedural —
 no downloaded models, no image files, no borrowed assets.
 
 ## Screenshots
@@ -69,6 +70,7 @@ dynamic sun shadows and the ACES post chain, rasterised headlessly through softw
 | `screenshots/04-collecting-bag.png` | Holding E to collect, bag filling |
 | `screenshots/05-shop.png` | Equipment shop board: 4 categories, real affordability state |
 | `screenshots/06-maxed-workshop.png` | Fully upgraded red arbor press (gauge, six-can bed, hazard chevrons, pump + hose) with vacuum and conveyor inside the (never enlarged) 4×5×3 m shed |
+| `screenshots/16-lever-pull.png` | The hand press worked by dragging the mouse down — lever and ram stopped mid-stroke, gauge needle swept, batch of cans under the plate |
 | `screenshots/07-night-storm.png` | Night + storm: moonlight IBL, streetlamps, wet-road specular, rain streaks |
 | `screenshots/08-golden-hour.png` | Sunset 16:48: low sun on the lit face of the pile, warm horizon grade |
 | `screenshots/09-45-percent-crushed.png` | Mountain visibly depleted at 45% |

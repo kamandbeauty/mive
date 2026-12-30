@@ -189,7 +189,8 @@ function lotCarpet(x: number, z: number): number {
   if (Math.abs(x) > LOT_W / 2 - 0.6 || z > LOT_D / 2 - 1.2 || z < -LOT_D / 2 + 0.4) return 0;
   if (Math.abs(x) < SHED.w / 2 + 0.5 && z < SHED.z + SHED.d / 2 + 0.9 && z > SHED.z - SHED.d / 2 - 0.5) return 0;
   if (z > SHED.z + SHED.d / 2 && Math.abs(x) < 2.2) return 0;            // threshold + mat
-  if (Math.hypot(x - 2.75, z + 8.3) < 2.4) return 0;                      // shop board pocket
+  // no pocket round the shop board: cans burying the bottoms of its posts is exactly right, and the
+  // board itself sits 0.95 m up. The tall bank stays clear of it (see shedSkirt).
   if (Math.hypot(x - 0, z - (LOT_D / 2 - 2)) < 2.6) return 0;             // keep the gate end readable
   return 0.3 + mound(x * 1.6, z * 1.6) * 0.07 + Math.sin(x * 3.1) * 0.012;
 }

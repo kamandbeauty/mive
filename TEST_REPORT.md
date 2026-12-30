@@ -52,10 +52,10 @@ Deterministic model of the real stage chain with greedy upgrades:
 
 ## 3. Type / build checks
 - `npx tsc --noEmit` → clean.
-- `npx vite build` → succeeds: `dist/` = 1 HTML + JS bundle **665 KB (179 KB gzip)** + 1 CSS + 6 Vazirmatn font files + `manifest.webmanifest` + `icon.svg` + `sw.js`. (Grew ~58 KB over the 1.0.0 figure because the barn, the can plain and the press add procedural texture and geometry code — still no image or model files in the bundle.)
+- `npx vite build` → succeeds: `dist/` = 1 HTML + JS bundle **666 KB (180 KB gzip)** + 1 CSS + 6 Vazirmatn font files + `manifest.webmanifest` + `icon.svg` + `sw.js`. (Grew ~58 KB over the 1.0.0 figure because the barn, the can plain and the press add procedural texture and geometry code — still no image or model files in the bundle.)
 - No external URLs anywhere in the source: no CDN, no remote fonts, no remote audio, no analytics. Textures and audio are generated at runtime.
 
-## 4. In-browser render verification (`screenshots/`, 15 real frames, 47 tests)
+## 4. In-browser render verification (`screenshots/`, 16 real frames, 47 tests)
 Driven by `scripts/screenshot.mjs` / `scripts/reshoot.mjs` with Puppeteer + a self-contained Chromium using **ANGLE + SwiftShader software WebGL**, i.e. a real WebGL2 pipeline rather than a mock:
 
 ```
@@ -70,7 +70,7 @@ The session clicked **Continue** and then drove real gameplay: hold-E collection
 Every capture is accompanied by a machine-read verification line (live inventory state + the rendered
 HUD text read back from the DOM, so a stale frame is provable rather than assumed).
 
-Final 1.1.0 pass (`node scripts/reshoot.mjs`), all 15 frames, every one labelled with its live state:
+Final 1.1.0 pass (`node scripts/reshoot.mjs`), all 16 frames, every one labelled with its live state:
 
 ```
 ✓ 02-day-mountain            108.7 s  {"coins":0,"bagCap":10,"crusherLv":0,"remaining":1000000}

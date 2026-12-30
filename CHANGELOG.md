@@ -77,7 +77,8 @@ line of code here is generated procedurally by this repo, and the branding, econ
   and the handle springs back. The lever, the ram and the gauge needle all mirror the grip between cycles too
   (`Crusher.setLeverPull`), and `qa.pullLever(v, holdSec)` can pin it for captures. Powered tiers keep their clock.
 - Suite is 6 files / **47 tests**: added a regression test that the plain never enters the shed footprint or the
-  walk corridor (it originally buried the press under 1.5 m of cans). All 15 frames re-rendered from this build.
+  walk corridor (it originally buried the press under 1.5 m of cans). All 16 frames (the 15 originals plus the
+  new lever-pull frame) re-rendered from this build, no page errors.
 
 ## 1.0.0 — Initial release
 - Complete playable game: FPS controller, 1M-can authoritative inventory, 12 m mountain, shed + Studio Javid sign (javiiid.ir), shop board.
