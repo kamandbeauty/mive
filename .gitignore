@@ -1,0 +1,17 @@
+# deps / build output
+node_modules/
+dist/
+.vite/
+coverage/
+
+# tooling scratch
+*.log
+.tmp/
+tmp/
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/
+
+# NOTE: screenshots/ IS tracked — the project requires real rendered captures.

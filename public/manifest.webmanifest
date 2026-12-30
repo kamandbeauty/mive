@@ -1,0 +1,13 @@
+{
+  "name": "One Million Cans",
+  "short_name": "1M Cans",
+  "description": "Every Can Counts. A first-person simulation by Studio Javid.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0a1410",
+  "theme_color": "#1a2b1f",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
