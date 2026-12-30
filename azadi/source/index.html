@@ -22,6 +22,7 @@ import {Mirror} from './kit/steel.js'
 import {sculpt,ell,caps,rbox,smin,smax} from './kit/sculpt.js'
 // scene and geometry
 let seed=7384,R=()=> (seed=seed*16807%2147483647)/2147483647
+const FILM=+(new URLSearchParams(location.search).get('film')||0)
 const {sin,cos,PI,max,min,exp}=Math,V=T.Vector3,S=new T.Scene,C=new T.PerspectiveCamera(49,9/16,.045,1800),G=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}),w=+new URLSearchParams(location.search).get('w')
 G.setSize(w||1080,(w||1080)*16/9,false);document.body.append(G.domElement)
 G.shadowMap.enabled=true;G.shadowMap.type=T.PCFSoftShadowMap
@@ -48,7 +49,7 @@ function glaze(m,gain=1){
 }
 // lights and sky
 S.add(new T.HemisphereLight(0xa5ccff,0xb7afac,1.28))
-let fill=put(S,new T.DirectionalLight(0xfff2de,.53),0,0,0);S.add(fill.target);fill.layers.set(1);C.layers.enable(1);let sun=put(S,new T.DirectionalLight(0xffd29f,3.73),0,0,0);S.add(sun.target);sun.castShadow=true;sun.shadow.mapSize.set(w&&w<800?2048:4096,w&&w<800?2048:4096);Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12,near:1,far:115});sun.shadow.normalBias=.003;sun.shadow.bias=-.000073
+let fill=put(S,new T.DirectionalLight(0xfff2de,.53),0,0,0);S.add(fill.target);fill.layers.set(1);C.layers.enable(1);let sun=put(S,new T.DirectionalLight(0xffd29f,3.73),0,0,0);S.add(sun.target);sun.castShadow=true;sun.shadow.mapSize.set(FILM?1024:(w&&w<800?2048:4096),FILM?1024:(w&&w<800?2048:4096));Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12,near:1,far:115});sun.shadow.normalBias=.003;sun.shadow.bias=-.000073
 // Fixed-seed value noise; reusable texture and batch helpers
 const mix=(a,b,t)=>a+(b-a)*t,clamp=x=>max(0,min(1,x)),smooth=x=>x*x*(3-2*x)
 let noiseTable=Float32Array.from({length:65536},R)
@@ -151,7 +152,7 @@ let sky=mesh(S,new T.SphereGeometry(1100,48,32),new T.ShaderMaterial({side:T.Bac
  gl_FragColor=vec4(mix(base,vec3(1.14,.91,.72),smoothstep(.41,.69,cloud)*.82)+glow,1.);
  }`}),0,0,0);sky.castShadow=false
 // Wet asphalt. Anisotropic slurry, pooled meltwater, several displaced tyre paths
-const reflectionRT=new T.WebGLRenderTarget(768,1366,{type:T.HalfFloatType});const reflectedVP=new T.Matrix4();const road=M(0xffffff,.53)
+const reflectionRT=new T.WebGLRenderTarget(FILM?384:768,FILM?683:1366,{type:T.HalfFloatType});const reflectedVP=new T.Matrix4();const road=M(0xffffff,.53)
 const trace={value:new T.Vector2()}
 road.onBeforeCompile=s=>{s.uniforms.track=trace;
 s.uniforms.planar={value:reflectionRT.texture};s.uniforms.rvp={value:reflectedVP};s.vertexShader='uniform mat4 rvp;varying vec4 projected;varying vec2 q;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nq=position.xy;projected=rvp*modelMatrix*vec4(position,1.);')
@@ -714,6 +715,10 @@ windshield.map=canvasMap(512,256,(g,w,h)=>{
  for(let j=0;j<620;j++){g.fillStyle='rgba(232,238,238,.32)';g.fillRect(noise(13*j,7)*512,noise(j,6)*256,1,1.3)}
 })
 let lamp=M(0xaf1c16,.22),reflector=M(0xff9a22,.3),aluminium=M(0x9e9a98,.35)
+// clear headlamp cover and its chrome bezel, shared by every car
+const lampGlass=glaze(M(0xe9f2fb,.055),1.55);lampGlass.metalness=.12
+const lampBezel=M(0xbdbaaf,.3);lampBezel.metalness=.62
+const lampCup=M(0xd8d6cd,.16);lampCup.metalness=.72
 function car(d,z,i){
  let p=group(A,d*(3.46+R()*.4),0,z),truck=i==2,taxi=i==1,vintage=taxi||i==4
  let c=lacquer([0xf3efe7,0xf39728,0x235c8a,0xabb1b4,0xe0d4c2][i],.8)
@@ -731,6 +736,18 @@ function car(d,z,i){
  for(let k=0;k<pane.geometry.attributes.uv.count;k++)pane.geometry.attributes.uv.setY(k,1-pane.geometry.attributes.uv.getY(k))
  for(let l of sides)rod(p,c,[l*(B-.05),Y,bottom],[l*(B-.135),H,roof],sign>0?.063:.043)
  box(p,truck?0x292a30:vintage?aluminium:0x2a292c,0,Y-.41,sign*L,B*2+.054,.182,.145,.05)
+ if(sign>0){
+  // headlamps: recess, chrome bezel, reflector bowl, clear cover, amber indicator
+  for(let k of sides){
+   let hx=k*(B-.196),hy=Y-.078
+   box(p,0x212327,hx,hy,sign*(L+.014),.372,.168,.028,.015)
+   box(p,lampBezel,hx,hy,sign*(L+.029),.344,.142,.011,.011)
+   egg(p,lampCup,hx,hy,sign*(L+.032),.149,.055,.012)
+   egg(p,lampGlass,hx,hy,sign*(L+.041),.163,.063,.017)
+   egg(p,0xf6f1db,hx+k*.03,hy-.004,sign*(L+.036),.028,.02,.008)
+   box(p,reflector,k*(B-.028),hy-.028,sign*(L+.016),.058,.052,.016,.008)
+  }
+ }
  box(p,dark,0,Y-.37,sign*(L+.067),B*2,.042,.016)
  if(!truck||sign<0){
  let len=L-Math.abs(bottom)
@@ -1035,6 +1052,8 @@ let face=group(p,0,0,sign*1.912);if(!front)face.rotation.y=PI
   }
   line(l,0xf8f8ef,.0026,[d*-.154,-.018,.054],[d*-.11,.058,.053],[d*-.08,.067,.053],[d*.122,.069,.053])
   line(l,nickel,.003,[d*.092,-.063,.052],[d*.093,.008,.052],[d*.091,.066,.052])
+  surface(l,lampGlass,30,8,(u,v)=>{let a=2*PI*u,k=v
+   return [d*(-.022+.086*k*cos(a)),.066*k*sin(a),.054+.013*(1-k*k)]})
  }
 
  }else{
@@ -1872,16 +1891,18 @@ function atmosphere(t,s,x,u){
 
 // Planar mirror for the street, and a local radiance probe for glass, enamel, metal
 let mirrorCam=C.clone()
-const mirror=new Mirror(G,S,bike,{size:128,height:1.55,far:1410})
+const mirror=new Mirror(G,S,bike,{size:FILM?96:128,height:1.55,far:1410})
 function gatherLight(){
  sunDir.value.copy(sun.position).sub(sun.target.position).normalize()
  mirror.rt.texture.type=T.UnsignedByteType
- crystals.visible=false;mirror.update(true);crystals.visible=true
+ if(!(window.__skip&&window.__skip.mirror)){crystals.visible=false;mirror.update(true);crystals.visible=true}
  let map=mirror.rt
  S.traverse(o=>{if(o.isMesh&&o.material.isMeshStandardMaterial&&o.material.roughness<.36){
- let m=o.material;m.envMap=map.texture;m.envMapIntensity=m.metalness>.05?1.1:1.17
+ let m=o.material
+ // the probe texture object never changes, so only the first assignment may recompile
+ if(m.envMap!==map.texture){m.envMap=map.texture;m.needsUpdate=true}
+ m.envMapIntensity=m.metalness>.05?1.1:1.17
  if(m===windshield||m===glass){m.metalness=.29;m.envMapIntensity=1.66}
- m.needsUpdate=true
  }})
  
 }
@@ -1940,7 +1961,7 @@ if(detail){
  }
 }
 
-gatherLight();reflectStreet();grade.uniforms.tick.value=f;G.setRenderTarget(buffer);G.render(S,C);G.setRenderTarget(null);G.render(screen,lens)}
+gatherLight();if(!(window.__skip&&window.__skip.reflect))reflectStreet();grade.uniforms.tick.value=f;G.setRenderTarget(buffer);G.render(S,C);G.setRenderTarget(null);G.render(screen,lens)}
 // snow surfaces that live in the shared material cache get the same treatment
 for(let key of [0xf6faff,0xfaf8f6])if(cache[key]&&!cache[key].normalMap)snowSurface(cache[key],{scale:.62,scatter:.32,rep:[5,5]})
 window.renderFrame=renderFrame;window.setTime=seconds=>renderFrame(seconds*30)

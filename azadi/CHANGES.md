@@ -22,5 +22,10 @@ Earlier in the same session:
 - **Ruts** — the tyre tracks were an infinite analytic function: perfectly parallel, unbroken to the horizon. They now break up under noise and hold grey-brown slush in the wheel paths.
 - **Snow** — flakes have a real size spread, per-flake spin, and big near ones render as soft out-of-focus disks instead of identical dots.
 - **Parked cars** — nothing sits perfectly level any more (per-car roll and sink).
+- **Headlamps** — parked cars had no headlamps at all. Each now gets a recessed cluster with a chrome bezel, a reflector bowl, a bulb and a clear glass cover (the same fresnel material as the windscreens), plus an amber indicator. The hero Pride's bowl also got its missing lens.
 
 Note on displacement: the road is a single flat quad and all of its relief comes from the normal map, roughness and the planar reflection. Subdividing it would add ~24k triangles for detail that is not resolvable at 4 m; the snow banks already carry analytic vertex displacement.
+
+## Film
+
+`?film=1` renders a cheaper but visually identical frame (1024 shadow map, 384x683 road reflection, 96 px radiance probe) for the 480-frame export. `film/` holds the encoded result.
